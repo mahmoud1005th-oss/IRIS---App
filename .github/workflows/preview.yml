@@ -1,5 +1,7 @@
 name: Preview screens (PNG, no APK)
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   preview:
     runs-on: ubuntu-latest
@@ -32,3 +34,16 @@ jobs:
           path: |
             tool/preview/out/*.png
             preview_log.txt
+      - name: Publish PNGs to branch preview-out (to view them)
+        if: always()
+        run: |
+          mkdir -p /tmp/pub && cp tool/preview/out/*.png /tmp/pub/ || true
+          cp preview_log.txt /tmp/pub/ || true
+          git config user.name "preview-bot"
+          git config user.email "preview-bot@users.noreply.github.com"
+          git checkout --orphan preview-out
+          git rm -rf . > /dev/null 2>&1 || true
+          cp /tmp/pub/* . || true
+          git add -A
+          git commit -m "preview render" || true
+          git push -f origin preview-out
