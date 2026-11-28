@@ -1,5 +1,5 @@
 name: Build IRIS Debug APK
-on: [push, workflow_dispatch]
+on: workflow_dispatch
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -43,6 +43,10 @@ jobs:
         run: |
           python3 -m pip install --quiet pillow
           python3 tool/make_icons.py
+      - name: Download fonts (Playfair Display Italic for headlines)
+        run: |
+          mkdir -p assets/fonts
+          curl -fsSL -o assets/fonts/PlayfairDisplay-Italic.ttf 'https://github.com/google/fonts/raw/main/ofl/playfairdisplay/PlayfairDisplay-Italic%5Bwght%5D.ttf'
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
       - run: dart run flutter_native_splash:create
