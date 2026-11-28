@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iris_app/l10n.dart';
 import 'package:iris_app/features/ui/iris_intro.dart';
+import 'package:iris_app/features/ui/onboarding_ui.dart';
 import 'package:iris_app/features/ui/iris_onboard.dart';
 import 'package:iris_app/features/ui/login_page.dart';
 import 'dart:convert';
@@ -174,6 +175,14 @@ void main() {
         {kThreadKey: jsonEncode(thread), 'fp_offer_shown': true});
     irisLang.value = 'ar';
     await _shot(t, 'chat_code', const IrisHome(name: 'محمود'),
+        wait: const Duration(milliseconds: 1800));
+  });
+
+  testWidgets('profile step (country + gender, no language)', (t) async {
+    phone(t);
+    SharedPreferences.setMockInitialValues({});
+    irisLang.value = 'ar';
+    await _shot(t, 'profile_step', const OnboardingUI(),
         wait: const Duration(milliseconds: 1800));
   });
 }
