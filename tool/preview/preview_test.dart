@@ -64,6 +64,8 @@ void main() {
       '$mf/Roboto-Medium.ttf',
       '$mf/Roboto-Bold.ttf',
     ]);
+    // المعاينة بس: خط monospace الحقيقي موجود على الموبايل، هنا بنستبدله بـ Roboto عشان الحروف تظهر
+    await _font('monospace', ['$mf/Roboto-Regular.ttf']);
     await _font('MaterialIcons', ['$mf/MaterialIcons-Regular.otf']);
     await _font('IrisSerif', ['assets/fonts/PlayfairDisplay-Italic.ttf']);
     await _font('Cairo', ['assets/fonts/Cairo.ttf']);
