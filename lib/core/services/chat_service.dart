@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
@@ -52,6 +53,24 @@ class HttpChatService implements ChatService {
   @override
   Future<ChatResult> reply(List<ChatTurn> history,
       {String mode = 'auto', String lang = 'ar', String? name}) async {
+    // محاولة تانية تلقائية لو السيرفر زحمة (النماذج المجانية بتتحدد أحياناً) أو الرد اتأخر
+    var r = await _once(history, mode, lang, name);
+    if (!r.ok && _retryable(r.error)) {
+      await Future.delayed(const Duration(seconds: 2));
+      r = await _once(history, mode, lang, name);
+    }
+    return r;
+  }
+
+  bool _retryable(String? e) =>
+      e == 'http_502' ||
+      e == 'http_503' ||
+      e == 'http_429' ||
+      e == 'timeout' ||
+      e == 'empty';
+
+  Future<ChatResult> _once(List<ChatTurn> history, String mode, String lang,
+      String? name) async {
     try {
       final headers = {'Content-Type': 'application/json'};
       if (kAppToken.isNotEmpty) headers['X-IRIS-Token'] = kAppToken;
@@ -66,11 +85,13 @@ class HttpChatService implements ChatService {
                 'lang': lang,
                 if (name != null && name.trim().isNotEmpty) 'name': name,
               }))
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(seconds: 70));
       if (res.statusCode != 200) return ChatResult.fail('http_${res.statusCode}');
       final t = (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['text'];
       if (t is! String || t.trim().isEmpty) return const ChatResult.fail('empty');
       return ChatResult.ok(t.trim());
+    } on TimeoutException {
+      return const ChatResult.fail('timeout');
     } on SocketException {
       return const ChatResult.fail('offline');
     } catch (_) {
