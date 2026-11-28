@@ -107,6 +107,15 @@ def main():
         os.path.join(OUT, 'splash.png'))
     place(art, 1024, 0.62, (0, 0, 0, 0)).save(
         os.path.join(OUT, 'splash_fg.png'))
+    # فن اللوجو (ألفا) + خطوط الحدود الرفيعة لأنيميشن الرسم في أول فتح
+    a = art.resize((768, 768), Image.LANCZOS)
+    a.save(os.path.join(OUT, 'art.png'))
+    al = a.getchannel('A').point(lambda v: 255 if v > 90 else 0)
+    inner = al.filter(ImageFilter.MinFilter(5))
+    edge = ImageChops.subtract(al, inner).filter(ImageFilter.MaxFilter(3))
+    lines = Image.new('RGBA', a.size, (255, 255, 255, 0))
+    lines.putalpha(edge)
+    lines.save(os.path.join(OUT, 'lines.png'))
     print('icons written to', OUT)
 
 
