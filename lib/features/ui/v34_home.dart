@@ -8,6 +8,7 @@ import 'package:record/record.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../l10n.dart' show irisLang;
 import 'suggestions.dart';
+import 'code_blocks.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -869,7 +870,8 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     final bub = Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 7),
-      constraints: const BoxConstraints(maxWidth: 320),
+      constraints: BoxConstraints(
+          maxWidth: (!m.me && hasCodeFence(m.text)) ? 345 : 320),
       decoration: BoxDecoration(
           color: m.me ? kIrisAccent.withOpacity(.22) : _card,
           borderRadius: BorderRadius.circular(18),
@@ -879,9 +881,12 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(m.text,
-                style: const TextStyle(
-                    color: Colors.white, fontSize: 15, height: 1.6)),
+            if (!m.me && hasCodeFence(m.text))
+              RichReply(m.text)
+            else
+              Text(m.text,
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 15, height: 1.6)),
             if (m.me)
               Padding(
                   padding: const EdgeInsets.only(top: 2),
