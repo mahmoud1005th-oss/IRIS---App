@@ -280,7 +280,9 @@ class _OnboardingUIState extends State<OnboardingUI>
               flag: ctry.isEmpty ? '🌍' : ctry.first.flag,
               value: ctry.isEmpty
                   ? 'اختر دولتك  ·  Choose country'
-                  : '${ctry.first.native}  ·  ${ctry.first.english}',
+                  : (ctry.first.native == ctry.first.english
+                      ? ctry.first.native
+                      : '${ctry.first.native}  ·  ${ctry.first.english}'),
               onTap: () => _pick('اختر دولتك · Country', kCountries, country,
                   (v) => setState(() { country = v; _countryAuto = false; }))),
           if (_countryAuto)
