@@ -106,8 +106,11 @@ class _IrisOnboardState extends State<IrisOnboard>
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            AnimatedSwitcher(
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 104),
+                              child: AnimatedSwitcher(
                               duration: const Duration(milliseconds: 300),
+                              alignment: AlignmentDirectional.topStart,
                               child: Column(
                                 key: ValueKey('$_page-$lang'),
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,7 +129,7 @@ class _IrisOnboardState extends State<IrisOnboard>
                                           height: 1.4)),
                                 ],
                               ),
-                            ),
+                            )),
                             const SizedBox(height: 16),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
