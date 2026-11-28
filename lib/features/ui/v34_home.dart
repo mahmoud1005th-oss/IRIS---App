@@ -6,6 +6,8 @@ import 'package:local_auth/local_auth.dart';
 import '../../core/services/auth_service.dart';
 import 'package:record/record.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../../l10n.dart' show irisLang;
+import 'suggestions.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -312,6 +314,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _refreshChips();
     _loadThread();
     _loadAcctName();
     _ttsInit = _initTts();
@@ -464,6 +467,15 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     } catch (_) {}
   }
 
+  List<String> _chips = [];
+  void _refreshChips() {
+    final texts = <String>[
+      for (final m in _msgs)
+        if (m.me && m.text.trim().isNotEmpty) m.text
+    ];
+    _chips = irisSuggestions(texts, arabic: irisLang.value == 'ar');
+  }
+
   String _voiceNote = '';
   bool _voiceTold = false;
   final SttService _stt = makeSttService();
@@ -540,7 +552,10 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
       final list = (jsonDecode(raw) as List)
           .map((e) => _Msg.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
-      setState(() => _msgs.insertAll(0, list));
+      setState(() {
+        _msgs.insertAll(0, list);
+        _refreshChips();
+      });
       Future.delayed(const Duration(milliseconds: 150), () {
         if (_scroll.hasClients)
           _scroll.jumpTo(_scroll.position.maxScrollExtent);
@@ -640,7 +655,10 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
           .hasMatch(t);
 
   Future<void> _deliver(_Msg m, {bool web = false}) async {
-    setState(() => _msgs.add(m));
+    setState(() {
+      _msgs.add(m);
+      _refreshChips();
+    });
     _saveThread();
     _toBottom();
     await Future.delayed(const Duration(milliseconds: 500));
@@ -1350,6 +1368,19 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
         ]),
       );
     }
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (!_liveOn)
+        SuggestionStrip(
+            chips: _chips,
+            onTap: (t) {
+              _ctrl.text = t;
+              _send();
+            }),
+      _inputRow(),
+    ]);
+  }
+
+  Widget _inputRow() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
       child: Row(children: [
