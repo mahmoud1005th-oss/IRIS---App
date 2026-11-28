@@ -78,12 +78,19 @@ class AuthService {
   }
 
   // حساب جديد بالإيميل والباسورد
-  Future<bool> signUpWithPassword(String email, String password) async {
+  Future<bool> signUpWithPassword(String email, String password,
+      {String? name}) async {
     final auth = _auth;
     if (auth == null) return false;
     try {
       lastError = null;
-      final res = await auth.signUp(email: email, password: password);
+      final res = await auth.signUp(
+          email: email,
+          password: password,
+          data: {
+            if (name != null && name.trim().isNotEmpty)
+              'full_name': name.replaceAll(RegExp(r'[\r\n\t]+'), ' ').trim()
+          });
       if (res.session == null) {
         lastError = 'Account created. Check your email to confirm, then sign in.';
         return false;
