@@ -8,6 +8,7 @@ import 'package:iris_app/l10n.dart';
 import 'package:iris_app/features/ui/iris_intro.dart';
 import 'package:iris_app/features/ui/iris_onboard.dart';
 import 'package:iris_app/features/ui/login_page.dart';
+import 'dart:convert';
 import 'package:iris_app/features/ui/v34_home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -133,5 +134,28 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     irisLang.value = 'ar';
     await _shot(t, 'chat_home', const IrisHome(name: 'محمود'));
+  });
+
+  testWidgets('chat with suggestions (interests: movies + coding)', (t) async {
+    phone(t);
+    final thread = [
+      {'t': 'عايز فيلم أكشن حلو أتفرج عليه', 'me': true},
+      {'t': 'جرب Inception أو Mad Max، الاتنين ممتازين.', 'me': false},
+      {'t': 'بتعلم فلاتر وعندي bug في الكود', 'me': true},
+      {'t': 'ابعتلي الكود وأنا أساعدك.', 'me': false},
+    ];
+    SharedPreferences.setMockInitialValues(
+        {kThreadKey: jsonEncode(thread), 'fp_offer_shown': true});
+    irisLang.value = 'ar';
+    await _shot(t, 'chat_suggestions', const IrisHome(name: 'محمود'),
+        wait: const Duration(milliseconds: 1800));
+  });
+
+  testWidgets('chat new user default suggestions', (t) async {
+    phone(t);
+    SharedPreferences.setMockInitialValues({'fp_offer_shown': true});
+    irisLang.value = 'ar';
+    await _shot(t, 'chat_suggestions_new', const IrisHome(name: 'محمود'),
+        wait: const Duration(milliseconds: 1800));
   });
 }
