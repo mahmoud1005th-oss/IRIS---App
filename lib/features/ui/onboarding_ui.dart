@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n.dart' show irisLang;
 import 'v34_home.dart';
 import 'dart:math';
 import 'login_page.dart'
@@ -110,9 +111,8 @@ class _OnboardingUIState extends State<OnboardingUI>
     super.initState();
     // قيم مبدئية من لغة ودولة الجهاز لو مدعومين
     final loc = WidgetsBinding.instance.platformDispatcher.locale;
-    if (kLanguages.any((l) => l.code == loc.languageCode)) {
-      language = loc.languageCode;
-    }
+    // اللغة بتتختار في الشاشة الأولى (login). هنا بنكمل بنفس اللغة من غير سؤال تاني
+    language = irisLang.value;
     if (kCountries.any((c) => c.code == loc.countryCode)) {
       country = loc.countryCode;
       _countryAuto = true;
@@ -205,44 +205,48 @@ class _OnboardingUIState extends State<OnboardingUI>
     );
   }
 
-  Widget _genderTile(String label, IconData icon, String code) {
-    final selected = gender == code;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => gender = code),
-        child: Container(
-          height: 64,
-          margin: const EdgeInsets.symmetric(horizontal: 5),
-          decoration: BoxDecoration(
-            color: selected
-                ? kIrisAccent.withOpacity(0.16)
-                : const Color(0xFF0E141B).withOpacity(0.92),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-                color: selected ? kIrisAccent : kIrisAccent.withOpacity(0.2),
-                width: selected ? 1.6 : 1),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                        color: kIrisAccent.withOpacity(0.3), blurRadius: 14)
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon,
-                  color: selected ? kIrisAccent : Colors.white54, size: 24),
-              const SizedBox(width: 8),
+  Widget _genderSegment() {
+    Widget seg(String label, IconData icon, String code) {
+      final on = gender == code;
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => gender = code),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 38,
+            decoration: BoxDecoration(
+              color: on ? kIrisAccent.withOpacity(0.18) : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                  color: on ? kIrisAccent.withOpacity(0.7) : Colors.transparent),
+            ),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 17, color: on ? kIrisAccent : Colors.white38),
+              const SizedBox(width: 6),
               Text(label,
                   style: TextStyle(
-                      color: selected ? Colors.white : Colors.white70,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800)),
-            ],
+                      color: on ? Colors.white : Colors.white60,
+                      fontSize: 14,
+                      fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
+            ]),
           ),
         ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0E141B).withOpacity(0.92),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: kIrisAccent.withOpacity(0.2)),
       ),
+      child: Row(children: [
+        seg('ذكر', Icons.male, 'male'),
+        const SizedBox(width: 3),
+        seg('أنثى', Icons.female, 'female'),
+      ]),
     );
   }
 
@@ -258,8 +262,6 @@ class _OnboardingUIState extends State<OnboardingUI>
   // بطاقة الاختيارات: اللغة والدولة والجنس وزرار ابدأ
   Widget _card() {
     final ready = gender != null && country != null;
-    final lang = kLanguages.firstWhere((l) => l.code == language,
-        orElse: () => kLanguages.first);
     final ctry = kCountries.where((c) => c.code == country);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
@@ -272,14 +274,7 @@ class _OnboardingUIState extends State<OnboardingUI>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _title('اللغة  ·  Language'),
-          _selector(
-              label: 'language',
-              value: '${lang.native}  ·  ${lang.english}',
-              onTap: () => _pick('اختر اللغة · Language', kLanguages, language,
-                  (v) => setState(() => language = v))),
-          const SizedBox(height: 16),
-          _title('الدولة  ·  Country'),
+          _title('الدولة'),
           _selector(
               label: 'country',
               flag: ctry.isEmpty ? '🌍' : ctry.first.flag,
@@ -298,11 +293,8 @@ class _OnboardingUIState extends State<OnboardingUI>
               ]),
             ),
           const SizedBox(height: 16),
-          _title('الجنس  ·  Gender (لتخصيص الصوت)'),
-          Row(children: [
-            _genderTile('ذكر', Icons.male, 'male'),
-            _genderTile('أنثى', Icons.female, 'female'),
-          ]),
+          _title('الجنس (لتخصيص الصوت)'),
+          _genderSegment(),
           if (_msg != null) ...[
             const SizedBox(height: 14),
             Text(_msg!,
