@@ -11,6 +11,22 @@ bool get supabaseConfigured =>
     !supabaseUrl.contains('YOUR_') && !supabaseAnonKey.contains('YOUR_');
 
 class AuthService {
+  static String? lastError;
+  Stream<AuthState> get _changes => Supabase.instance.client.auth.onAuthStateChange;
+  Stream<void> get onSignedIn {
+    if (!supabaseConfigured) return const Stream.empty();
+    try {
+      return _changes.where((e) => e.event == AuthChangeEvent.signedIn && e.session != null);
+    } catch (_) {
+      return const Stream.empty();
+    }
+  }
+
+  static String _msg(Object e) {
+    if (e is AuthException) return e.message;
+    return 'Network problem. Check your internet and try again.';
+  }
+
   static const String adminEmail = "mahmoud1005th@gmail.com";
 
   GoTrueClient? get _auth {
@@ -51,10 +67,12 @@ class AuthService {
     final auth = _auth;
     if (auth == null) return false;
     try {
+      lastError = null;
       final res =
           await auth.signInWithPassword(email: email, password: password);
       return res.session != null;
-    } catch (_) {
+    } catch (e) {
+      lastError = _msg(e);
       return false;
     }
   }
@@ -64,9 +82,15 @@ class AuthService {
     final auth = _auth;
     if (auth == null) return false;
     try {
+      lastError = null;
       final res = await auth.signUp(email: email, password: password);
-      return res.user != null;
-    } catch (_) {
+      if (res.session == null) {
+        lastError = 'Account created. Check your email to confirm, then sign in.';
+        return false;
+      }
+      return true;
+    } catch (e) {
+      lastError = _msg(e);
       return false;
     }
   }
