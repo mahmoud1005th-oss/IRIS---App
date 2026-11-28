@@ -39,7 +39,7 @@ Widget _app(Widget home) => MaterialApp(
 
 Future<void> _shot(WidgetTester t, String name, Widget w,
     {Duration wait = const Duration(milliseconds: 1500)}) async {
-  await t.pumpWidget(_app(w));
+  await t.pumpWidget(_app(KeyedSubtree(key: ValueKey(name), child: w)));
   await t.runAsync(() async {
     final ctx = t.element(find.byType(Scaffold).first);
     for (final a in ['assets/icon/art.png', 'assets/icon/lines.png', 'assets/logo.png']) {
@@ -63,6 +63,8 @@ void main() {
       '$mf/Roboto-Medium.ttf',
       '$mf/Roboto-Bold.ttf',
     ]);
+    await _font('MaterialIcons', ['$mf/MaterialIcons-Regular.otf']);
+    await _font('IrisSerif', ['assets/fonts/PlayfairDisplay-Italic.ttf']);
     await _font('Cairo', ['assets/fonts/Cairo.ttf']);
   });
 
