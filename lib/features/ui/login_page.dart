@@ -1366,7 +1366,7 @@ class _LoginPageState extends State<LoginPage>
                                         fontStyle: FontStyle.italic,
                                         fontFamily: 'IrisSerif',
                                         fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.3,
+                                        letterSpacing: irisRtl ? 0 : 0.3,
                                         shadows: [
                                           Shadow(
                                               color: kIrisAccent
