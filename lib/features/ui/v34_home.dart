@@ -655,6 +655,26 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
               caseSensitive: false)
           .hasMatch(t);
 
+  // رسائل الخطأ بتبدأ بعلامة، وما بتتبعتش للذكاء كأنها كلام سابق
+  static const String kErrMark = '⚠️ ';
+  String _errText(String? e) {
+    switch (e) {
+      case 'offline':
+        return kErrMark + 'مفيش إنترنت دلوقتي. اتأكد من النت وجرّب تاني.';
+      case 'http_401':
+        return kErrMark + 'كلمة السر بين التطبيق والسيرفر مش متطابقة (401). لازم المطوّر يظبطها.';
+      case 'timeout':
+        return kErrMark + 'الرد اتأخر أوي. جرّب تاني.';
+      case 'http_502':
+      case 'http_503':
+      case 'http_429':
+      case 'empty':
+        return kErrMark + 'الذكاء مشغول دلوقتي (النماذج المجانية زحمة). جرّب كمان شوية.';
+      default:
+        return kErrMark + 'حصلت مشكلة وأنا بكلم السيرفر (${e ?? 'error'}). جرّب تاني.';
+    }
+  }
+
   Future<void> _deliver(_Msg m, {bool web = false}) async {
     setState(() {
       _msgs.add(m);
@@ -677,10 +697,12 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
       // الذكاء متوصل: الرد الحقيقي من السيرفر (الرسائل الصوتية بتتبعت لما التفريغ يتوصل)
       final hist = [
         for (final x in _msgs)
-          if (x.text.isNotEmpty) ChatTurn(x.me ? 'user' : 'assistant', x.text)
+          if (x.text.isNotEmpty && !x.text.startsWith(kErrMark) &&
+              !x.text.startsWith('مقدرتش أوصل للسيرفر'))
+            ChatTurn(x.me ? 'user' : 'assistant', x.text)
       ];
       final r = await _chat.reply(hist, mode: _mode.name, name: _nameForChat);
-      aiText = r.text ?? 'مقدرتش أوصل للسيرفر دلوقتي، جرّب تاني';
+      aiText = r.text ?? _errText(r.error);
     } else {
       await Future.delayed(web
           ? Duration(milliseconds: 1900 * kWebSteps.length + 400)
