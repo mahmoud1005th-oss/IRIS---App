@@ -4,6 +4,7 @@ import 'package:workmanager/workmanager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'features/ui/intro_splash.dart';
 import 'features/ui/v34_home.dart';
+import 'features/ui/login_page.dart' show LoginPage;
 import 'features/ui/admin_ui.dart';
 import 'core/services/auth_service.dart';
 import 'core/database/database_helper.dart';
@@ -53,6 +54,9 @@ class IrisApp extends StatelessWidget {
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: Colors.black,
         primaryColor: Colors.cyanAccent,
+        pageTransitionsTheme: const PageTransitionsTheme(builders: {
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+        }),
       ),
       home: const AuthGate(), // بيشوف المستخدم مسجل ولا لأ
     );
@@ -65,13 +69,15 @@ class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   // وضع الاختبار: false = الأنيميشن يظهر كل تشغيل، true = أول تشغيل بس
-  static const bool kIntroFirstLaunchOnly = false;
+  static const bool kIntroFirstLaunchOnly = true;
 
   static const String kIntroSeenKey = 'intro_seen';
 
   Future<bool> _introSeen() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(kIntroSeenKey) ?? false;
+    final seen = prefs.getBool(kIntroSeenKey) ?? false;
+    if (!seen) await prefs.setBool(kIntroSeenKey, true); // أول مرة بس
+    return seen;
   }
 
   @override
@@ -92,7 +98,7 @@ class AuthGate extends StatelessWidget {
         if (!snap.hasData) {
           return const Scaffold(backgroundColor: Colors.black);
         }
-        return snap.data! ? const IrisHome() : const IntroSplashScreen();
+        return snap.data! ? const LoginPage() : const IntroSplashScreen();
       },
     );
   }
