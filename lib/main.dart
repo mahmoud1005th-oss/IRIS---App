@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'features/ui/intro_splash.dart';
+import 'features/ui/iris_intro.dart';
+import 'l10n.dart';
 import 'features/ui/v34_home.dart';
 import 'features/ui/login_page.dart' show LoginPage;
 import 'features/ui/admin_ui.dart';
@@ -11,6 +12,7 @@ import 'core/database/database_helper.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initIrisLang();
 
   // محمود هيحط رابط Supabase والمفتاح في core/services/auth_service.dart
   // طالما المفاتيح Placeholder التطبيق هيشتغل عادي من غير تسجيل دخول
@@ -89,7 +91,7 @@ class AuthGate extends StatelessWidget {
     // وضع الاختبار: الأنيميشن بيظهر كل تشغيل. لما محمود يثبت الشكل النهائي
     // نرجع kIntroFirstLaunchOnly = true فيشتغل أول مرة بس
     if (!kIntroFirstLaunchOnly) {
-      return const IntroSplashScreen();
+      return const IrisIntro();
     }
     // أنيميشن البداية بيظهر أول مرة بس؛ من تاني مرة يفتح على المحادثة على طول
     return FutureBuilder<bool>(
@@ -98,7 +100,7 @@ class AuthGate extends StatelessWidget {
         if (!snap.hasData) {
           return const Scaffold(backgroundColor: Colors.black);
         }
-        return snap.data! ? const LoginPage() : const IntroSplashScreen();
+        return snap.data! ? const LoginPage() : const IrisIntro();
       },
     );
   }
