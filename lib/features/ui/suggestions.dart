@@ -99,16 +99,14 @@ const List<String> _discoverEn = [
   'Tell me a surprising fact',
   'Ask me a question that makes me think',
 ];
-const List<String> _defaultsAr = [
-  'ساعدني أنظّم يومي',
-  'اقترح عليّ فيلم للسهرة',
-  'عايز أتعلم حاجة جديدة النهاردة',
-];
-const List<String> _defaultsEn = [
-  'Help me plan my day',
-  'Suggest a movie for tonight',
-  'I want to learn something new today',
-];
+// كلمات إنجليزية قصيرة (ai, app, api) لازم تكون كلمة كاملة، عشان مفيش مطابقة غلط جوه كلمات تانية
+bool _hit(String t, String k) {
+  if (k.length <= 4 && RegExp(r'^[a-z0-9+#]+$').hasMatch(k)) {
+    return RegExp('(^|[^a-z0-9])' + RegExp.escape(k) + r'([^a-z0-9]|$)')
+        .hasMatch(t);
+  }
+  return t.contains(k);
+}
 
 /// المخرجات: أسطر اقتراحات. [interests] بترجّع أهم اهتمامات اتلقت (للمعاينة/الشرح)
 List<String> irisSuggestions(List<String> userTexts,
@@ -125,7 +123,7 @@ List<String> irisSuggestions(List<String> userTexts,
     final w = 1 + i / recent.length; // 1..2
     for (final c in _cats) {
       for (final k in c.kw) {
-        if (t.contains(k)) {
+        if (_hit(t, k)) {
           scores[c] = (scores[c] ?? 0) + w;
           break;
         }
@@ -134,6 +132,8 @@ List<String> irisSuggestions(List<String> userTexts,
   }
   final top = scores.entries.toList()
     ..sort((a, b) => b.value.compareTo(a.value));
+  // مفيش اهتمام معروف = مفيش شريط خالص (مفيش اقتراحات افتراضية)
+  if (top.isEmpty) return <String>[];
   final out = <String>[];
   for (final e in top.take(2)) {
     final list = arabic ? e.key.ar : e.key.en;
@@ -148,11 +148,6 @@ List<String> irisSuggestions(List<String> userTexts,
   }
   final disc = arabic ? _discoverAr : _discoverEn;
   out.add(disc[day % disc.length]);
-  final defs = arabic ? _defaultsAr : _defaultsEn;
-  for (var i = 0; out.length < 5 && i < defs.length; i++) {
-    final s = defs[(day + i) % defs.length];
-    if (!out.contains(s)) out.add(s);
-  }
   return out;
 }
 
