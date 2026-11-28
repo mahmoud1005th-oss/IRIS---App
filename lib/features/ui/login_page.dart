@@ -1,3 +1,4 @@
+import '../../l10n.dart';
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -78,6 +79,7 @@ class _LoginPageState extends State<LoginPage>
 
   // الاسم المحفوظ من آخر دخول (بيتحفظ بعد التسجيل/الدخول). لو مفيش: "اهلا بيك"
   String? _savedName;
+  bool _returning = false;
   bool _bgReady = false;
   late final AnimationController _shimmer = AnimationController(
     vsync: this,
@@ -93,6 +95,10 @@ class _LoginPageState extends State<LoginPage>
       if (mounted && !_covering) _goNext();
     });
     SharedPreferences.getInstance().then((p) {
+      final em = p.getString('iris_user_email');
+      if (mounted && em != null && em.trim().isNotEmpty) {
+        setState(() => _returning = true);
+      }
       final n = p.getString('iris_user_name');
       if (mounted && n != null && n.trim().isNotEmpty) {
         setState(() => _savedName = n.trim());
@@ -145,7 +151,7 @@ class _LoginPageState extends State<LoginPage>
       });
       _error = _missing.isEmpty
           ? null
-          : "You haven't finished signing in. Fill in the empty fields.";
+          : tr('err_fill');
     });
     return _missing.isEmpty;
   }
@@ -153,8 +159,8 @@ class _LoginPageState extends State<LoginPage>
   // لو البيانات مش كاملة: مفيش تبديل بانيلات، بس رسالة تحت الحقل الفاضي
   void _trySignIn() {
     if (!_validate({
-      _email: 'Email is not filled in',
-      _password: 'Password is not filled in',
+      _email: tr('err_email'),
+      _password: tr('err_pass'),
     })) return;
     if (MediaQuery.of(context).size.width >= 600) {
       _sweepSwap(after: _signInWithEmail);
@@ -165,8 +171,8 @@ class _LoginPageState extends State<LoginPage>
 
   void _tryRegister() {
     if (!_validate({
-      _regEmail: 'Email is not filled in',
-      _regPassword: 'Password is not filled in',
+      _regEmail: tr('err_email'),
+      _regPassword: tr('err_pass'),
     })) return;
     _sweepSwap(after: _register);
   }
@@ -352,15 +358,66 @@ class _LoginPageState extends State<LoginPage>
     final bool isTv = width > 1100;
     final double uiScale = isTv ? 1.35 : (isWide ? 1.1 : 1.0);
 
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      backgroundColor: Colors.black,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (isWide) _buildSplitWide(uiScale, isTv) else _buildMobile(uiScale),
-          if (_scanning) _buildScanningOverlay(uiScale),
-        ],
+    return ValueListenableBuilder<String>(
+      valueListenable: irisLang,
+      builder: (context, lang, _) => Directionality(
+        textDirection: (!isWide && lang == 'ar') ? TextDirection.rtl : TextDirection.ltr,
+        child: Scaffold(
+          resizeToAvoidBottomInset: false,
+          backgroundColor: Colors.black,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (isWide) _buildSplitWide(uiScale, isTv) else _buildMobile(uiScale),
+              if (!isWide && !_covering) _langSwitcher(),
+              if (_scanning) _buildScanningOverlay(uiScale),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // اختيار لغة الواجهة (أعلى الشاشة)
+  Widget _langSwitcher() {
+    return SafeArea(
+      child: Align(
+        alignment: AlignmentDirectional.topEnd,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+          child: PopupMenuButton<String>(
+            tooltip: '',
+            color: const Color(0xFF0E141B),
+            onSelected: setIrisLang,
+            itemBuilder: (_) => [
+              for (final c in kLangCodes)
+                PopupMenuItem<String>(
+                  value: c,
+                  child: Text(kLangNames[c]!,
+                      style: TextStyle(
+                          color: c == irisLang.value ? kIrisAccent : Colors.white,
+                          fontWeight: c == irisLang.value
+                              ? FontWeight.w800
+                              : FontWeight.w500)),
+                ),
+            ],
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0E141B).withOpacity(0.78),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: kIrisAccent.withOpacity(0.35)),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.language, size: 16, color: kIrisAccent),
+                const SizedBox(width: 6),
+                Text(kLangNames[irisLang.value]!,
+                    style: const TextStyle(color: Colors.white, fontSize: 12.5)),
+                const Icon(Icons.expand_more, size: 16, color: Colors.white54),
+              ]),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1031,7 +1088,7 @@ class _LoginPageState extends State<LoginPage>
           // الفورم
           Positioned.fill(
             top: headerH - 6,
-            child: AnimatedOpacity(
+            child: _SlideUp(child: AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
               opacity: _covering ? 0 : 1,
               child: SingleChildScrollView(
@@ -1052,15 +1109,15 @@ class _LoginPageState extends State<LoginPage>
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (_showRegister) ...[
-                        label('Full name'),
+                        label(tr('full_name')),
                         _Rise(delayMs: 0, child: TextField(
                           controller: _regName,
                           scrollPadding: EdgeInsets.zero,
                           style: TextStyle(color: Colors.white, fontSize: 15 * uiScale),
-                          decoration: deco('Your name', Icons.badge_outlined),
+                          decoration: deco(tr('your_name'), Icons.badge_outlined),
                         )),
                         SizedBox(height: 12 * uiScale),
-                        label('Email address'),
+                        label(tr('email')),
                         TextField(
                           controller: _regEmail,
                           scrollPadding: EdgeInsets.zero,
@@ -1070,7 +1127,7 @@ class _LoginPageState extends State<LoginPage>
                         ),
                         _missingMsg(_regEmail, uiScale),
                         SizedBox(height: 12 * uiScale),
-                        label('Password'),
+                        label(tr('password')),
                         _Rise(delayMs: 160, child: TextField(
                           controller: _regPassword,
                           scrollPadding: EdgeInsets.zero,
@@ -1084,14 +1141,14 @@ class _LoginPageState extends State<LoginPage>
                           Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: Colors.redAccent, fontSize: 12.5 * uiScale)),
                         ],
                         SizedBox(height: 14 * uiScale),
-                        _morphButton('Create account', uiScale, _busy ? null : _tryRegister),
+                        _morphButton(tr('create'), uiScale, _busy ? null : _tryRegister),
                         SizedBox(height: 14 * uiScale),
                         _wideSocialRow(uiScale, stacked: true),
                         SizedBox(height: 14 * uiScale),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text('Already registered? ', style: TextStyle(color: Colors.white60, fontSize: 12.5 * uiScale)),
+                            Text(tr('already'), style: TextStyle(color: Colors.white60, fontSize: 12.5 * uiScale)),
                             GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: () => setState(() {
@@ -1100,13 +1157,13 @@ class _LoginPageState extends State<LoginPage>
                               }),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 6),
-                                child: Text('Sign in', style: TextStyle(color: kIrisAccent, fontSize: 12.5 * uiScale, fontWeight: FontWeight.w700)),
+                                child: Text(tr('signin'), style: TextStyle(color: kIrisAccent, fontSize: 12.5 * uiScale, fontWeight: FontWeight.w700)),
                               ),
                             ),
                           ],
                         ),
                       ] else ...[
-                      label('Email address'),
+                      label(tr('email')),
                       TextField(
                         controller: _email,
                         scrollPadding: EdgeInsets.zero,
@@ -1123,13 +1180,13 @@ class _LoginPageState extends State<LoginPage>
                       ),
                       _missingMsg(_email, uiScale),
                       SizedBox(height: 12 * uiScale),
-                      label('Password',
+                      label(tr('password'),
                           trailing: GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: _forgotPassword,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 4),
-                                child: Text('Forgot password?',
+                                child: Text(tr('forgot'),
                                     style: TextStyle(
                                         color: kIrisAccent,
                                         fontSize: 12.5 * uiScale,
@@ -1178,7 +1235,7 @@ class _LoginPageState extends State<LoginPage>
                             ),
                           ),
                           SizedBox(width: 10 * uiScale),
-                          Text('Keep me signed in',
+                          Text(tr('keep'),
                               style: TextStyle(
                                   color: Colors.white70,
                                   fontSize: 12.5 * uiScale)),
@@ -1196,10 +1253,10 @@ class _LoginPageState extends State<LoginPage>
                       _Rise(
                           delayMs: 260,
                           child: _morphButton(
-                              'Sign in', uiScale, _busy ? null : _trySignIn)),
+                              tr('signin'), uiScale, _busy ? null : _trySignIn)),
                       SizedBox(height: 14 * uiScale),
                       Center(
-                        child: Text('OR CONTINUE WITH',
+                        child: Text(tr('or_with'),
                             style: TextStyle(
                                 color: Colors.white54,
                                 fontSize: 10 * uiScale,
@@ -1212,7 +1269,7 @@ class _LoginPageState extends State<LoginPage>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text("Don't have an account? ",
+                          Text(tr('no_account'),
                               style: TextStyle(
                                   color: Colors.white60,
                                   fontSize: 12.5 * uiScale)),
@@ -1224,7 +1281,7 @@ class _LoginPageState extends State<LoginPage>
                             }),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Text('Register here',
+                              child: Text(tr('register_here'),
                                   style: TextStyle(
                                       color: kIrisAccent,
                                       fontSize: 12.5 * uiScale,
@@ -1238,7 +1295,7 @@ class _LoginPageState extends State<LoginPage>
                   ),
                 ),
               ),
-            ),
+            )),
           ),
           // النص الأسود فوق: حافة منحنية متوهجة + لوجو + Welcome back
           AnimatedPositioned(
@@ -1297,14 +1354,34 @@ class _LoginPageState extends State<LoginPage>
                               duration: Duration.zero,
                               opacity: _kbOpen ? 0.0 : 1.0,
                               child: Column(children: [
-                                SizedBox(height: 30 * uiScale),
-                                _ShimmerText(
-                                    animation: _shimmer,
-                                    phase: 0.18,
-                                    text: 'سجّل دخولك وكمّل مع آيرس',
+                                SizedBox(height: 22 * uiScale),
+                                Text(
+                                    _showRegister || !_returning
+                                        ? tr('welcome_new')
+                                        : tr('welcome_back'),
+                                    textAlign: TextAlign.center,
                                     style: TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 17 * uiScale)),
+                                        color: Colors.white,
+                                        fontSize: 32 * uiScale,
+                                        fontStyle: FontStyle.italic,
+                                        fontFamily: 'IrisSerif',
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0.3,
+                                        shadows: [
+                                          Shadow(
+                                              color: kIrisAccent
+                                                  .withOpacity(0.55),
+                                              blurRadius: 18)
+                                        ])),
+                                SizedBox(height: 6 * uiScale),
+                                Text(
+                                    _showRegister || !_returning
+                                        ? tr('sub_new')
+                                        : tr('sub_back'),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        color: Colors.white60,
+                                        fontSize: 13.5 * uiScale)),
                               ]),
                             ),
                           ],
@@ -2678,6 +2755,26 @@ class _Rise extends StatelessWidget {
       builder: (_, v, c) => Opacity(
         opacity: v.clamp(0.0, 1.0),
         child: Transform.translate(offset: Offset(0, 18 * (1 - v)), child: c),
+      ),
+      child: child,
+    );
+  }
+}
+
+
+// الكارت بيطلع من تحت بنعومة أول ما الشاشة تفتح
+class _SlideUp extends StatelessWidget {
+  final Widget child;
+  const _SlideUp({required this.child});
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (_, v, c) => Opacity(
+        opacity: v.clamp(0.0, 1.0),
+        child: Transform.translate(offset: Offset(0, 120 * (1 - v)), child: c),
       ),
       child: child,
     );
