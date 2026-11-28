@@ -31,7 +31,7 @@ class ChatResult {
 abstract class ChatService {
   bool get connected;
   Future<ChatResult> reply(List<ChatTurn> history,
-      {String mode = 'auto', String lang = 'ar'});
+      {String mode = 'auto', String lang = 'ar', String? name});
 }
 
 class PlaceholderChatService implements ChatService {
@@ -40,7 +40,7 @@ class PlaceholderChatService implements ChatService {
   bool get connected => false;
   @override
   Future<ChatResult> reply(List<ChatTurn> history,
-          {String mode = 'auto', String lang = 'ar'}) async =>
+          {String mode = 'auto', String lang = 'ar', String? name}) async =>
       const ChatResult.fail('not_connected');
 }
 
@@ -51,7 +51,7 @@ class HttpChatService implements ChatService {
   bool get connected => true;
   @override
   Future<ChatResult> reply(List<ChatTurn> history,
-      {String mode = 'auto', String lang = 'ar'}) async {
+      {String mode = 'auto', String lang = 'ar', String? name}) async {
     try {
       final headers = {'Content-Type': 'application/json'};
       if (kAppToken.isNotEmpty) headers['X-IRIS-Token'] = kAppToken;
@@ -64,6 +64,7 @@ class HttpChatService implements ChatService {
                 ],
                 'mode': mode,
                 'lang': lang,
+                if (name != null && name.trim().isNotEmpty) 'name': name,
               }))
           .timeout(const Duration(seconds: 60));
       if (res.statusCode != 200) return ChatResult.fail('http_${res.statusCode}');
