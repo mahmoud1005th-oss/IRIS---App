@@ -40,8 +40,9 @@ class _LoginPageState extends State<LoginPage>
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _regName = TextEditingController();
-  final _regEmail = TextEditingController();
-  final _regPassword = TextEditingController();
+  // نفس الحقلين للتسجيل والدخول: اللي اتكتب في فورم يظهر في التاني
+  late final TextEditingController _regEmail = _email;
+  late final TextEditingController _regPassword = _password;
   final _auth = AuthService();
   final LocalAuthentication _biometric = LocalAuthentication();
 
@@ -87,6 +88,10 @@ class _LoginPageState extends State<LoginPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // لما الدخول بجيت هاب/جوجل يرجع للتطبيق بالرابط، نكمل لوحدنا
+    _authSub = _auth.onSignedIn.listen((_) {
+      if (mounted && !_covering) _goNext();
+    });
     SharedPreferences.getInstance().then((p) {
       final n = p.getString('iris_user_name');
       if (mounted && n != null && n.trim().isNotEmpty) {
@@ -106,6 +111,7 @@ class _LoginPageState extends State<LoginPage>
     });
   }
 
+  StreamSubscription<dynamic>? _authSub;
   bool _panelsSwapped = false; // الفورم واللوجو بدّلوا أماكنهم؟
   bool _sweepBusy = false; // مسحة التبديل شغالة؟
   bool _scanDone = false; // المسح البيومتري نجح (الميش يخضر وعلامة الصح)
@@ -116,8 +122,7 @@ class _LoginPageState extends State<LoginPage>
     _email.dispose();
     _password.dispose();
     _regName.dispose();
-    _regEmail.dispose();
-    _regPassword.dispose();
+    _authSub?.cancel();
     _scanController.dispose();
     _rainController.dispose();
     _orbitController.dispose();
@@ -169,7 +174,7 @@ class _LoginPageState extends State<LoginPage>
   // بعد الدخول: البانيل الأسود يغطي الشاشة وبعدين خطوة تسجيل البصمة، وبعدها الصفحة اللي بعدها.
   // لو الدخول كان بالبصمة نفسها بنتخطى خطوة التسجيل
   Future<void> _goNext({bool skipFingerprint = false}) async {
-    if (!mounted) return;
+    if (!mounted || _covering) return;
     setState(() => _covering = true);
     await Future.delayed(const Duration(milliseconds: 780));
     if (!mounted) return;
@@ -224,7 +229,7 @@ class _LoginPageState extends State<LoginPage>
         _goNext();
       } else {
         setState(
-            () => _error = 'Sign in failed. Check your email and password.');
+            () => _error = AuthService.lastError ?? 'Sign in failed. Check your email and password.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -248,7 +253,7 @@ class _LoginPageState extends State<LoginPage>
         await _saveEmail(_regEmail.text);
         _goNext();
       } else {
-        setState(() => _error = 'Registration failed. Try another email.');
+        setState(() => _error = AuthService.lastError ?? 'Registration failed. Try another email.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -306,6 +311,12 @@ class _LoginPageState extends State<LoginPage>
       return;
     }
     await startOAuth();
+  }
+
+  void _soon(String name) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$name sign-in is coming soon. Use email or GitHub for now.'),
+        duration: const Duration(seconds: 3)));
   }
 
   // مسحة التبديل القطرية: بانيل أزرق بحافة مائلة بيعدي على الشاشة (زي الفيديو
@@ -793,9 +804,9 @@ class _LoginPageState extends State<LoginPage>
 
     return Row(
       children: [
-        b(FontAwesomeIcons.google, 'Google', _auth.signInWithGoogle),
-        b(FontAwesomeIcons.microsoft, 'Microsoft', _auth.signInWithMicrosoft),
-        b(FontAwesomeIcons.apple, 'Apple', _auth.signInWithApple),
+        b(FontAwesomeIcons.google, 'Google', () async => _soon('Google')),
+        b(FontAwesomeIcons.microsoft, 'Microsoft', () async => _soon('Microsoft')),
+        b(FontAwesomeIcons.apple, 'Apple', () async => _soon('Apple')),
         b(FontAwesomeIcons.github, 'GitHub', _auth.signInWithGitHub),
       ],
     );
@@ -1604,19 +1615,19 @@ class _LoginPageState extends State<LoginPage>
             icon: FontAwesomeIcons.google,
             label: 'Google',
             uiScale: uiScale,
-            onTap: () => _signInSocial(_auth.signInWithGoogle)),
+            onTap: () => _signInSocial(() async => _soon('Google'))),
         SizedBox(width: 12 * uiScale),
         _socialButton(
             icon: FontAwesomeIcons.microsoft,
             label: 'Microsoft',
             uiScale: uiScale,
-            onTap: () => _signInSocial(_auth.signInWithMicrosoft)),
+            onTap: () => _signInSocial(() async => _soon('Microsoft'))),
         SizedBox(width: 12 * uiScale),
         _socialButton(
             icon: FontAwesomeIcons.apple,
             label: 'Apple',
             uiScale: uiScale,
-            onTap: () => _signInSocial(_auth.signInWithApple)),
+            onTap: () => _signInSocial(() async => _soon('Apple'))),
         SizedBox(width: 12 * uiScale),
         _socialButton(
             icon: FontAwesomeIcons.github,
