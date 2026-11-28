@@ -248,7 +248,8 @@ class _LoginPageState extends State<LoginPage>
         return;
       }
       final ok = await _auth.signUpWithPassword(
-          _regEmail.text.trim(), _regPassword.text);
+          _regEmail.text.trim(), _regPassword.text,
+          name: _regName.text);
       if (ok) {
         await _saveEmail(_regEmail.text);
         _goNext();
@@ -806,7 +807,6 @@ class _LoginPageState extends State<LoginPage>
       children: [
         b(FontAwesomeIcons.google, 'Google', () async => _soon('Google')),
         b(FontAwesomeIcons.microsoft, 'Microsoft', () async => _soon('Microsoft')),
-        b(FontAwesomeIcons.apple, 'Apple', () async => _soon('Apple')),
         b(FontAwesomeIcons.github, 'GitHub', _auth.signInWithGitHub),
       ],
     );
@@ -1622,12 +1622,6 @@ class _LoginPageState extends State<LoginPage>
             label: 'Microsoft',
             uiScale: uiScale,
             onTap: () => _signInSocial(() async => _soon('Microsoft'))),
-        SizedBox(width: 12 * uiScale),
-        _socialButton(
-            icon: FontAwesomeIcons.apple,
-            label: 'Apple',
-            uiScale: uiScale,
-            onTap: () => _signInSocial(() async => _soon('Apple'))),
         SizedBox(width: 12 * uiScale),
         _socialButton(
             icon: FontAwesomeIcons.github,
