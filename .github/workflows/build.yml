@@ -30,6 +30,8 @@ jobs:
           else
             sed -i '/<application/i\    <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>' android/app/src/main/AndroidManifest.xml
           fi
+      - name: Allow speech recognizer lookup (Android 11+ package visibility, needed by speech_to_text)
+        run: sed -i 's#</queries>#<intent><action android:name="android.speech.RecognitionService"/></intent></queries>#' android/app/src/main/AndroidManifest.xml
       - name: Add sign-in return link (iris://login-callback) for Google, GitHub etc.
         run: sed -i '/<\/activity>/i\            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="iris" android:host="login-callback"/></intent-filter>' android/app/src/main/AndroidManifest.xml
       - name: Use FlutterFragmentActivity (required by local_auth biometrics)
