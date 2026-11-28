@@ -110,7 +110,10 @@ class _IrisOnboardState extends State<IrisOnboard>
                               constraints: const BoxConstraints(minHeight: 104),
                               child: AnimatedSwitcher(
                               duration: const Duration(milliseconds: 300),
-                              alignment: AlignmentDirectional.topStart,
+                              layoutBuilder: (cur, prev) => Stack(
+                                alignment: AlignmentDirectional.topStart,
+                                children: [...prev, if (cur != null) cur],
+                              ),
                               child: Column(
                                 key: ValueKey('$_page-$lang'),
                                 crossAxisAlignment: CrossAxisAlignment.start,
