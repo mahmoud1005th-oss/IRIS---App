@@ -5,6 +5,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:local_auth/local_auth.dart';
 import '../../core/services/auth_service.dart';
 import 'package:record/record.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -312,6 +313,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _loadThread();
+    _loadAcctName();
     _ttsInit = _initTts();
     _checkFpOffer();
   }
@@ -431,14 +433,29 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
             .toList()
           ..sort((a, b) => a['name']!.compareTo(b['name']!));
         Map<String, String>? pick;
-        final want = _gender == 'female' ? 'female' : 'male';
-        for (final v in ar) {
+        final wantMale = _gender != 'female';
+        // أصوات جوجل العربي: الرجالي غالباً ar-xa-x-ard / arc / ard-network، والنسائي ara / arb
+        bool hit(String n, List<String> hs) => hs.any((h) => n.contains(h));
+        int score(Map<String, String> v) {
           final n = v['name']!.toLowerCase();
-          if (n.contains(want) && !(want == 'male' && n.contains('female')))
-            pick = v;
+          final isF = n.contains('female') || hit(n, ['ara', 'arb']);
+          final isM = !n.contains('female') && hit(n, ['ard', 'arc', 'male']);
+          var sc = 0;
+          if (wantMale ? isM : isF) sc += 10;
+          if (wantMale ? isF : isM) sc -= 10;
+          if (v['locale']!.toLowerCase().replaceAll('_', '-') == 'ar-eg') sc += 3;
+          if (!n.contains('network') || n.contains('local')) sc += 1;
+          if (v['name']!.toLowerCase().contains('network')) sc += 1;
+          return sc;
         }
-        if (pick == null && ar.length > 1)
-          pick = _gender == 'female' ? ar[1] : ar[0];
+        if (ar.isNotEmpty) {
+          ar.sort((a, b) => score(b).compareTo(score(a)));
+          pick = score(ar.first) > 0 ? ar.first : null;
+        }
+        if (pick == null && ar.isNotEmpty) pick = wantMale ? ar.first : ar.last;
+        _voiceNote = pick == null
+            ? 'no-ar'
+            : (score(pick) >= 10 ? 'ok' : 'no-gender');
         if (pick != null) await _tts.setVoice(pick);
       } catch (_) {}
       await _tts.setPitch(_gender == 'female' ? 1.15 : 0.8);
@@ -447,6 +464,8 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     } catch (_) {}
   }
 
+  String _voiceNote = '';
+  bool _voiceTold = false;
   final SttService _stt = makeSttService();
   final ChatService _chat = makeChatService();
   Future<void> _transcribe(_Msg m) async {
@@ -468,6 +487,13 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
 
   Future<void> _speak(_Msg m) async {
     try {
+      await _ttsInit;
+      if (_gender != 'female' && _voiceNote != 'ok' && !_voiceTold) {
+        _voiceTold = true;
+        _snack(_voiceNote == 'no-ar'
+            ? 'مفيش صوت عربي متسطّب. نزّل صوت عربي رجالي من إعدادات الموبايل > تحويل النص إلى كلام > محرك جوجل > تثبيت بيانات الصوت'
+            : 'مفيش صوت عربي رجالي متسطّب. نزّل واحد من إعدادات الموبايل > تحويل النص إلى كلام > محرك جوجل > تثبيت بيانات الصوت');
+      }
       if (_speaking == m) {
         await _tts.stop();
         if (mounted) setState(() => _speaking = null);
@@ -555,7 +581,35 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     return WidgetsBinding.instance.platformDispatcher.locale.countryCode ?? '';
   }
 
-  String get _name => widget.name ?? 'محمود';
+  String? _acctName; // اسم الحساب الحقيقي (من التسجيل أو حساب جيت هاب/جوجل)
+  String get _name => widget.name ?? _acctName ?? 'صاحبي';
+
+  // الاسم اللي بيتبعت للسيرفر: اسم الحساب بس، سطر واحد، من غير رموز تحكم
+  String? get _nameForChat {
+    final n = (widget.name ?? _acctName)
+        ?.replaceAll(RegExp(r'[\r\n\t]+'), ' ')
+        .trim();
+    if (n == null || n.isEmpty) return null;
+    return n.length > 30 ? n.substring(0, 30) : n;
+  }
+
+  Future<void> _loadAcctName() async {
+    try {
+      final au = AuthService();
+      var n = au.displayName;
+      if (n == null || n.trim().isEmpty) {
+        final sp = await SharedPreferences.getInstance();
+        n = sp.getString('iris_user_name');
+      }
+      if (n == null || n.trim().isEmpty) {
+        final e = au.currentEmail;
+        if (e != null && e.contains('@')) n = e.split('@').first;
+      }
+      if (n != null && n.trim().isNotEmpty && mounted) {
+        setState(() => _acctName = n!.trim());
+      }
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -606,7 +660,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
         for (final x in _msgs)
           if (x.text.isNotEmpty) ChatTurn(x.me ? 'user' : 'assistant', x.text)
       ];
-      final r = await _chat.reply(hist, mode: _mode.name);
+      final r = await _chat.reply(hist, mode: _mode.name, name: _nameForChat);
       aiText = r.text ?? 'مقدرتش أوصل للسيرفر دلوقتي، جرّب تاني';
     } else {
       await Future.delayed(web
@@ -632,34 +686,56 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     _deliver(_Msg(t, true), web: _isWebQ(t));
   }
 
+  // تفريغ الصوت على الموبايل نفسه (مايك + خدمة الكلام بتاعة أندرويد). بنتكلم، وبعدين بيتبعت النص
+  final stt.SpeechToText _speech = stt.SpeechToText();
+  String _heard = '';
+
+  Future<String?> _pickLocale() async {
+    try {
+      final ls = await _speech.locales();
+      for (final want in ['ar_EG', 'ar-EG', 'ar_SA', 'ar-SA']) {
+        for (final l in ls) {
+          if (l.localeId == want) return l.localeId;
+        }
+      }
+      for (final l in ls) {
+        if (l.localeId.toLowerCase().startsWith('ar')) return l.localeId;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<void> _startRec() async {
-    String? path;
     if (!kFakeRecordingForTests) {
       try {
-        if (!await _recorder.hasPermission()) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text(
-                    'محتاج إذن المايك عشان أسجل. فعّله من إعدادات التطبيق',
-                    textDirection: TextDirection.rtl)));
-          }
+        final ok = await _speech.initialize(
+          onError: (e) {
+            if (mounted && _rec) _snack('التفريغ الصوتي وقف: ${e.errorMsg}');
+          },
+        );
+        if (!ok) {
+          _snack('محتاج إذن المايك وخدمة الكلام من جوجل. فعّلهم من إعدادات الموبايل');
           return;
         }
-        final dir = await getApplicationDocumentsDirectory();
-        path =
-            '${dir.path}/iris_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
-        await _recorder.start(const RecordConfig(encoder: AudioEncoder.aacLc),
-            path: path);
+        final loc = await _pickLocale();
+        _heard = '';
+        await _speech.listen(
+          onResult: (r) => _heard = r.recognizedWords,
+          localeId: loc,
+          listenFor: const Duration(seconds: 90),
+          pauseFor: const Duration(seconds: 12),
+          listenOptions: stt.SpeechListenOptions(
+            partialResults: true,
+            cancelOnError: false,
+            listenMode: stt.ListenMode.dictation,
+          ),
+        );
       } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              content: Text('مقدرتش أشغل المايك',
-                  textDirection: TextDirection.rtl)));
-        }
+        _snack('مقدرتش أشغل المايك');
         return;
       }
     }
-    _recPath = path;
+    _recPath = null;
     setState(() {
       _rec = true;
       _recSec = 0;
@@ -670,23 +746,25 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
 
   Future<void> _stopRec({required bool send}) async {
     _recTimer?.cancel();
-    final s = math.max(_recSec, 1);
     setState(() => _rec = false);
-    String? path = _recPath;
     if (!kFakeRecordingForTests) {
       try {
-        path = await _recorder.stop() ?? path;
+        if (send) {
+          await _speech.stop();
+          await Future.delayed(const Duration(milliseconds: 600)); // آخر نتيجة
+        } else {
+          await _speech.cancel();
+        }
       } catch (_) {}
     }
-    if (!send) {
-      if (path != null) {
-        try {
-          await File(path).delete();
-        } catch (_) {}
-      }
+    if (!send) return;
+    final t = _heard.trim();
+    _heard = '';
+    if (t.isEmpty) {
+      _snack('مسمعتش حاجة. اقرب من المايك وجرّب تاني');
       return;
     }
-    _deliver(_Msg('', true, voiceSec: s, path: path));
+    _deliver(_Msg(t, true), web: _isWebQ(t));
   }
 
   void _toBottom() => Future.delayed(const Duration(milliseconds: 80), () {
@@ -756,7 +834,19 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
             style: const TextStyle(color: Colors.white70, fontSize: 12)),
       ]);
 
-  Widget _bubble(_Msg m) {
+  // ظهور الفقاعة: تطلع من تحت بنعومة وتظهر تدريجي
+  Widget _bubble(_Msg m) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, c) => Opacity(
+          opacity: v.clamp(0.0, 1.0),
+          child: Transform.translate(offset: Offset(0, 14 * (1 - v)), child: c),
+        ),
+        child: _bubbleRaw(m),
+      );
+
+  Widget _bubbleRaw(_Msg m) {
     if (m.voiceSec != null) return _voiceBubble(m);
     final bub = Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
