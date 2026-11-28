@@ -1,0 +1,14 @@
+
+✅ intro frames
+✅ onboarding slides
+✅ login first time AR
+✅ login returning AR
+✅ login returning EN + language menu
+✅ login FR + ES + TR
+✅ home chat
+✅ chat with suggestions (interests: movies + coding)
+✅ chat new user default suggestions
+✅ chat code reply with code block
+✅ profile step (country + gender, no language)
+
+🎉 11 tests passed.
