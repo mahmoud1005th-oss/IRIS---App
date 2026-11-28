@@ -1376,11 +1376,11 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
               _ctrl.text = t;
               _send();
             }),
-      _inputRow(),
+      _inputBarRow(),
     ]);
   }
 
-  Widget _inputRow() {
+  Widget _inputBarRow() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
       child: Row(children: [
