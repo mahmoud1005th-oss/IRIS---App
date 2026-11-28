@@ -158,4 +158,20 @@ void main() {
     await _shot(t, 'chat_suggestions_new', const IrisHome(name: 'محمود'),
         wait: const Duration(milliseconds: 1800));
   });
+
+  testWidgets('chat code reply with code block', (t) async {
+    phone(t);
+    final thread = [
+      {'t': 'صلح الكود ده في main.dart: الزرار مش بيشتغل', 'me': true},
+      {
+        't': 'المشكلة إن onPressed بتتنفذ فوراً. غيّرها كده:\n```dart\nElevatedButton(\n  // قبل: onPressed: save(),\n  onPressed: () => save(),\n  child: const Text("حفظ"),\n)\n```\nجرب تدوس الزرار وتشوف إن save بتتنادى مرة واحدة بس.',
+        'me': false
+      },
+    ];
+    SharedPreferences.setMockInitialValues(
+        {kThreadKey: jsonEncode(thread), 'fp_offer_shown': true});
+    irisLang.value = 'ar';
+    await _shot(t, 'chat_code', const IrisHome(name: 'محمود'),
+        wait: const Duration(milliseconds: 1800));
+  });
 }
