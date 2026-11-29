@@ -38,15 +38,17 @@ class ChatResult {
   final String? error;
   final List<ChatSource> sources;
   final bool searchLimited;
+  final String? tier; // lite | flash | pro | deep (من السيرفر)
   const ChatResult.ok(String t,
-      {this.sources = const [], this.searchLimited = false})
+      {this.sources = const [], this.searchLimited = false, this.tier})
       : text = t,
         error = null;
   const ChatResult.fail(String e)
       : text = null,
         error = e,
         sources = const [],
-        searchLimited = false;
+        searchLimited = false,
+        tier = null;
   bool get ok => text != null;
 }
 
@@ -136,7 +138,9 @@ class HttpChatService implements ChatService {
         }
       }
       return ChatResult.ok(t.trim(),
-          sources: srcs, searchLimited: j['search_limited'] == true);
+          sources: srcs,
+          searchLimited: j['search_limited'] == true,
+          tier: j['tier'] is String ? j['tier'] as String : null);
     } on TimeoutException {
       return const ChatResult.fail('timeout');
     } on SocketException {
@@ -150,3 +154,57 @@ class HttpChatService implements ChatService {
 ChatService makeChatService() => kChatEndpoint.isEmpty
     ? const PlaceholderChatService()
     : const HttpChatService(kChatEndpoint);
+
+// توليد الصور (Cloudflare Workers AI عن طريق الـ Worker، مجاني وبحد يومي)
+class ImageResult {
+  final List<int>? bytes;
+  final String? error; // رسالة جاهزة للعرض
+  const ImageResult.ok(List<int> b)
+      : bytes = b,
+        error = null;
+  const ImageResult.fail(String e)
+      : bytes = null,
+        error = e;
+}
+
+Future<ImageResult> generateImage(String prompt) async {
+  if (kChatEndpoint.isEmpty) return const ImageResult.fail('مفيش اتصال بالسيرفر دلوقتي.');
+  Future<http.Response> go(bool useJwt) async {
+    final headers = {'Content-Type': 'application/json'};
+    String? jwt;
+    if (useJwt) {
+      try {
+        jwt = Supabase.instance.client.auth.currentSession?.accessToken;
+      } catch (_) {}
+    }
+    if (jwt != null) {
+      headers['Authorization'] = 'Bearer $jwt';
+    } else if (kAppToken.isNotEmpty) {
+      headers['X-IRIS-Token'] = kAppToken;
+    }
+    return http
+        .post(Uri.parse(kChatEndpoint),
+            headers: headers,
+            body: jsonEncode({
+              'image': {'prompt': prompt}
+            }))
+        .timeout(const Duration(seconds: 75));
+  }
+
+  try {
+    var res = await go(true);
+    if (res.statusCode == 401) res = await go(false);
+    final j = jsonDecode(utf8.decode(res.bodyBytes));
+    if (res.statusCode == 200 && j is Map && j['b64'] is String) {
+      return ImageResult.ok(base64Decode(j['b64'] as String));
+    }
+    if (j is Map && j['message'] is String) return ImageResult.fail(j['message'] as String);
+    return const ImageResult.fail('مقدرتش أعمل الصورة دلوقتي، جرّب تاني بعد شوية.');
+  } on TimeoutException {
+    return const ImageResult.fail('الصورة اتأخرت قوي، جرّب تاني.');
+  } on SocketException {
+    return const ImageResult.fail('مفيش إنترنت دلوقتي.');
+  } catch (_) {
+    return const ImageResult.fail('مقدرتش أعمل الصورة دلوقتي، جرّب تاني بعد شوية.');
+  }
+}
