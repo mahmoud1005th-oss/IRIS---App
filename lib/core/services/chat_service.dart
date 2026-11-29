@@ -114,6 +114,7 @@ class HttpChatService implements ChatService {
                   for (final t in history) {'role': t.role, 'content': t.text}
                 ],
                 'mode': mode,
+                'fmt': 2, // الرد بتنسيق ماركداون جديد (جداول وعناوين)
                 'lang': lang,
                 if (name != null && name.trim().isNotEmpty) 'name': name,
               }))
