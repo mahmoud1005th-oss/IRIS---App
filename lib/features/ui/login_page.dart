@@ -9,6 +9,7 @@ import 'fingerprint_step.dart';
 import 'brand_logos.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../../core/services/auth_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent;
 import 'onboarding_ui.dart';
 import 'admin_ui.dart';
 
@@ -31,6 +32,31 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   bool _kbOpen = false;
+
+  bool _oauthPending = false; // لسه مستنيين رجوع جوجل/جيت هاب
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_oauthPending) return;
+    // رجع من المتصفح: لو الجلسة اتعملت ندخل، ولو لأ بعد شوية نقول إن الدخول مكملش
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      if (!mounted || _covering || !_oauthPending) return;
+      if (_auth.isSignedIn) {
+        _oauthPending = false;
+        _goNext();
+      }
+    });
+    Future.delayed(const Duration(seconds: 9), () {
+      if (!mounted || _covering || !_oauthPending) return;
+      _oauthPending = false;
+      if (_auth.isSignedIn) {
+        _goNext();
+        return;
+      }
+      setState(() => _error =
+          'Sign-in did not complete. Try again, or use email/GitHub.');
+    });
+  }
 
   @override
   void didChangeMetrics() {
@@ -91,8 +117,28 @@ class _LoginPageState extends State<LoginPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // لما الدخول بجيت هاب/جوجل يرجع للتطبيق بالرابط، نكمل لوحدنا
-    _authSub = _auth.onSignedIn.listen((_) {
-      if (mounted && !_covering) _goNext();
+    _authSub = _auth.authStates.listen((st) {
+      if (!mounted || _covering) return;
+      final ev = st.event;
+      if (st.session != null &&
+          (ev == AuthChangeEvent.signedIn ||
+              ev == AuthChangeEvent.initialSession ||
+              ev == AuthChangeEvent.tokenRefreshed)) {
+        _oauthPending = false;
+        _goNext();
+      }
+    }, onError: (Object err) {
+      // رجوع جوجل فشل (تبادل الكود مع Supabase): نعرض السبب بدل ما الشاشة ترجع ساكتة
+      if (!mounted) return;
+      _oauthPending = false;
+      final msg = 'Sign-in did not complete: ${AuthService.describeError(err)}';
+      setState(() => _error = msg);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 6)));
+    });
+    // لو فيه جلسة جاهزة أصلاً (مثلاً التطبيق اتفتح من جديد بعد جوجل)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_covering && _auth.isSignedIn) _goNext();
     });
     SharedPreferences.getInstance().then((p) {
       final em = p.getString('iris_user_email');
@@ -317,7 +363,15 @@ class _LoginPageState extends State<LoginPage>
       _goNext(); // وضع تجريبي لحد ما المفاتيح تتضاف
       return;
     }
-    await startOAuth();
+    _oauthPending = true;
+    try {
+      await startOAuth();
+    } catch (e) {
+      _oauthPending = false;
+      if (mounted) {
+        setState(() => _error = 'Could not start sign-in: ${AuthService.describeError(e)}');
+      }
+    }
   }
 
   void _soon(String name) {
