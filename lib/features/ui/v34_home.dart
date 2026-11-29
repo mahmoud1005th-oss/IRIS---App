@@ -17,6 +17,9 @@ import 'package:flutter/material.dart';
 import 'login_page.dart' show kIrisAccent, IrisLogo;
 import '../../core/services/stt_service.dart';
 import '../../core/services/chat_service.dart';
+import '../../core/services/voice_service.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'menu_preview.dart' show MenuList;
 import 'menu_v5.dart' show MenuV5, v5PageFor, AccountAvatar;
 import 'batch3_preview.dart' show reelCard;
@@ -64,12 +67,50 @@ class _Msg {
   bool transcribing = false;
   bool? transcriptOk; // رأي المستخدم: التفريغ صح ولا لأ
   int status; // ٠ اتبعتت ✓ · ١ وصلت ✓✓ · ٢ اتقرت ✓✓ (أزرق)
-  _Msg(this.text, this.me, {this.voiceSec, this.path, this.status = 0});
-  Map<String, dynamic> toJson() =>
-      {'t': text, 'me': me, 'v': voiceSec, 'p': path};
-  static _Msg fromJson(Map<String, dynamic> j) =>
-      _Msg(j['t'] as String? ?? '', j['me'] as bool? ?? false,
-          voiceSec: j['v'] as int?, path: j['p'] as String?, status: 2);
+  String? quote; // الرسالة اللي بيرد عليها (سحب للرد)
+  String? react; // تفاعل بإيموجي النظام
+  List<ChatSource> sources; // مصادر البحث
+  bool limited; // حد البحث خلص
+  _Msg(this.text, this.me,
+      {this.voiceSec,
+      this.path,
+      this.status = 0,
+      this.quote,
+      this.react,
+      this.sources = const [],
+      this.limited = false});
+  Map<String, dynamic> toJson() => {
+        't': text,
+        'me': me,
+        'v': voiceSec,
+        'p': path,
+        if (quote != null) 'q': quote,
+        if (react != null) 'r': react,
+        if (sources.isNotEmpty)
+          's': [
+            for (final x in sources) {'t': x.title, 'u': x.url}
+          ],
+        if (limited) 'l': true,
+      };
+  static _Msg fromJson(Map<String, dynamic> j) {
+    final srcs = <ChatSource>[];
+    final rs = j['s'];
+    if (rs is List) {
+      for (final x in rs) {
+        if (x is Map && x['u'] is String) {
+          srcs.add(ChatSource('${x['t'] ?? ''}', x['u'] as String));
+        }
+      }
+    }
+    return _Msg(j['t'] as String? ?? '', j['me'] as bool? ?? false,
+        voiceSec: j['v'] as int?,
+        path: j['p'] as String?,
+        status: 2,
+        quote: j['q'] as String?,
+        react: j['r'] as String?,
+        sources: srcs,
+        limited: j['l'] == true);
+  }
 }
 
 enum IrisMode { auto, flashLite, flash, proLite }
@@ -258,6 +299,47 @@ class ThinkingChip extends StatelessWidget {
   }
 }
 
+// مؤشر "بيبحث": نفس شكل "بفكر" بس بنص البحث. مواقع المصادر بتظهر تحت الرد بعد ما يخلص.
+class SearchingChip extends StatelessWidget {
+  final Animation<double> anim;
+  const SearchingChip({super.key, required this.anim});
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: anim,
+      builder: (_, __) => Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+            color: _card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: kIrisAccent.withOpacity(.3))),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Transform.rotate(
+              angle: anim.value * 2 * math.pi, child: const IrisLogo(size: 22)),
+          const SizedBox(width: 9),
+          for (var i = 0; i < 3; i++)
+            Container(
+                width: 6,
+                height: 6,
+                margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: kIrisAccent.withOpacity(.25 +
+                        .75 *
+                            (0.5 +
+                                0.5 *
+                                    math.sin(anim.value * 2 * math.pi * 2 -
+                                        i * 1.0))))),
+          const SizedBox(width: 6),
+          const Text('بيبحث في الإنترنت',
+              style: TextStyle(color: Colors.white70, fontSize: 12.5)),
+        ]),
+      ),
+    );
+  }
+}
+
 // الشاشة الرئيسية: شات + قائمة جانبية + زر Live
 class IrisHome extends StatefulWidget {
   final String? gender;
@@ -307,6 +389,9 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
   _Msg? _playing;
   final FlutterTts _tts = FlutterTts();
   _Msg? _speaking;
+  _Msg? _replyTo; // سحب للرد
+  Completer<void>? _speakDone;
+  bool _fallbackTold = false;
   String _gender = 'male';
   bool _ttsReady = false;
   Future<void>? _ttsInit;
@@ -498,7 +583,59 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
         SnackBar(content: Text(s, textDirection: TextDirection.rtl)));
   }
 
+  void _stopAllSpeech() {
+    try {
+      _tts.stop();
+    } catch (_) {}
+    try {
+      _player?.stop();
+    } catch (_) {}
+    final d = _speakDone;
+    if (d != null && !d.isCompleted) d.complete();
+  }
+
+  Future<bool> _speakNeural(_Msg m) async {
+    try {
+      if (hasCodeFence(m.text)) return false;
+      setState(() => _speaking = m);
+      final path = await VoiceService.synth(m.text, gender: _gender);
+      if (!mounted || _speaking != m) return true; // اتلغت
+      if (path == null) return false;
+      _player ??= AudioPlayer();
+      await _player!.stop();
+      final done = Completer<void>();
+      _speakDone = done;
+      final sub = _player!.onPlayerComplete.listen((_) {
+        if (!done.isCompleted) done.complete();
+      });
+      await _player!.play(DeviceFileSource(path));
+      await done.future.timeout(const Duration(minutes: 4), onTimeout: () {});
+      await sub.cancel();
+      if (mounted && _speaking == m) setState(() => _speaking = null);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _speak(_Msg m) async {
+    if (_speaking == m) {
+      _stopAllSpeech();
+      if (mounted) setState(() => _speaking = null);
+      return;
+    }
+    _stopAllSpeech();
+    if (await _speakNeural(m)) return;
+    if (!mounted) return;
+    setState(() => _speaking = null);
+    if (!_fallbackTold && !hasCodeFence(m.text)) {
+      _fallbackTold = true;
+      _snack('الصوت العصبي مش متاح دلوقتي، هقرا بصوت الموبايل');
+    }
+    await _speakDevice(m);
+  }
+
+  Future<void> _speakDevice(_Msg m) async {
     try {
       await _ttsInit;
       if (_gender != 'female' && _voiceNote != 'ok' && !_voiceTold) {
@@ -693,16 +830,24 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     });
     _toBottom();
     String? aiText;
+    List<ChatSource> aiSources = const [];
+    bool aiLimited = false;
     if (_chat.connected) {
       // الذكاء متوصل: الرد الحقيقي من السيرفر (الرسائل الصوتية بتتبعت لما التفريغ يتوصل)
       final hist = [
         for (final x in _msgs)
           if (x.text.isNotEmpty && !x.text.startsWith(kErrMark) &&
               !x.text.startsWith('مقدرتش أوصل للسيرفر'))
-            ChatTurn(x.me ? 'user' : 'assistant', x.text)
+            ChatTurn(
+                x.me ? 'user' : 'assistant',
+                (x.quote != null && x.quote!.isNotEmpty)
+                    ? 'ردًا على الرسالة دي: "${x.quote}"\n${x.text}'
+                    : x.text)
       ];
       final r = await _chat.reply(hist, mode: _mode.name, name: _nameForChat);
       aiText = r.text ?? _errText(r.error);
+      aiSources = r.sources;
+      aiLimited = r.searchLimited;
     } else {
       await Future.delayed(web
           ? Duration(milliseconds: 1900 * kWebSteps.length + 400)
@@ -714,7 +859,9 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
       _msgs.add(_Msg(
           aiText ??
               (m.voiceSec != null ? kVoiceReply : (web ? kWebReply : kTestReply)),
-          false));
+          false,
+          sources: aiSources,
+          limited: aiLimited));
     });
     _saveThread();
     _toBottom();
@@ -724,7 +871,19 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     final t = _ctrl.text.trim();
     if (t.isEmpty) return;
     _ctrl.clear();
-    _deliver(_Msg(t, true), web: _isWebQ(t));
+    _deliver(_newUserMsg(t), web: _isWebQ(t));
+  }
+
+  _Msg _newUserMsg(String t) {
+    final q = _replyTo;
+    String? quote;
+    if (q != null) {
+      var s = q.voiceSec != null ? 'رسالة صوتية' : q.text.replaceAll('\n', ' ');
+      if (s.length > 140) s = s.substring(0, 140) + '...';
+      quote = s;
+      _replyTo = null;
+    }
+    return _Msg(t, true, quote: quote);
   }
 
   // تفريغ الصوت على الموبايل نفسه (مايك + خدمة الكلام بتاعة أندرويد). بنتكلم، وبعدين بيتبعت النص
@@ -805,7 +964,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
       _snack('مسمعتش حاجة. اقرب من المايك وجرّب تاني');
       return;
     }
-    _deliver(_Msg(t, true), web: _isWebQ(t));
+    _deliver(_newUserMsg(t), web: _isWebQ(t));
   }
 
   void _toBottom() => Future.delayed(const Duration(milliseconds: 80), () {
@@ -884,8 +1043,188 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
           opacity: v.clamp(0.0, 1.0),
           child: Transform.translate(offset: Offset(0, 14 * (1 - v)), child: c),
         ),
-        child: _bubbleRaw(m),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v.abs() > 350) setState(() => _replyTo = m);
+          },
+          onLongPress: () => _reactSheet(m),
+          child: _bubbleRaw(m),
+        ),
       );
+
+  static const _emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+  void _reactSheet(_Msg m) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: _card,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (c) => SafeArea(
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(height: 14),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              for (final e in _emojis)
+                GestureDetector(
+                  onTap: () {
+                    Navigator.of(c).pop();
+                    setState(() => m.react = (m.react == e) ? null : e);
+                    _saveThread();
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: m.react == e
+                            ? kIrisAccent.withOpacity(.25)
+                            : Colors.transparent),
+                    child: Text(e, style: const TextStyle(fontSize: 30)),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 6),
+            ListTile(
+              leading: const Icon(Icons.reply_rounded, color: kIrisAccent),
+              title: const Text('رد', style: TextStyle(color: Colors.white)),
+              onTap: () {
+                Navigator.of(c).pop();
+                setState(() => _replyTo = m);
+              },
+            ),
+            if (m.voiceSec == null)
+              ListTile(
+                leading: const Icon(Icons.copy_rounded, color: kIrisAccent),
+                title: const Text('نسخ', style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.of(c).pop();
+                  Clipboard.setData(ClipboardData(text: m.text));
+                },
+              ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openUrl(String url) async {
+    try {
+      final ok =
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (ok) return;
+    } catch (_) {}
+    await Clipboard.setData(ClipboardData(text: url));
+    _snack('مقدرتش أفتح الرابط، نسخته ليك');
+  }
+
+  Widget _sourcesRow(_Msg m) {
+    final seen = <String>{};
+    final list = [
+      for (final x in m.sources)
+        if (seen.add(x.host)) x
+    ].take(5).toList();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(height: 1, color: Colors.white12),
+        const SizedBox(height: 6),
+        const Text('بحثت في',
+            style: TextStyle(color: Colors.white38, fontSize: 11.5)),
+        const SizedBox(height: 4),
+        Wrap(textDirection: TextDirection.ltr, spacing: 6, runSpacing: 6, children: [
+          for (final x in list)
+            GestureDetector(
+              onTap: () => _openUrl(x.url),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(5, 4, 9, 4),
+                decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(.06),
+                    borderRadius: BorderRadius.circular(14)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  ClipOval(
+                    child: Container(
+                      width: 18,
+                      height: 18,
+                      color: Colors.white,
+                      child: Image.network(
+                        'https://www.google.com/s2/favicons?domain=${x.host}&sz=64',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Center(
+                            child: Text(
+                                x.host.isEmpty ? '?' : x.host[0].toUpperCase(),
+                                style: const TextStyle(
+                                    color: Colors.black,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold))),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(x.host,
+                      style: const TextStyle(
+                          color: kIrisAccent, fontSize: 12, height: 1.2)),
+                  const SizedBox(width: 3),
+                  const Icon(Icons.north_east, size: 11, color: kIrisAccent),
+                ]),
+              ),
+            ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _replyBar() {
+    final q = _replyTo!;
+    var t = q.voiceSec != null ? 'رسالة صوتية' : q.text.replaceAll('\n', ' ');
+    if (t.length > 90) t = t.substring(0, 90) + '...';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+        decoration: BoxDecoration(
+            color: _card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border(
+                right: BorderSide(color: kIrisAccent, width: 3.5),
+                top: const BorderSide(color: Colors.white10),
+                bottom: const BorderSide(color: Colors.white10),
+                left: const BorderSide(color: Colors.white10))),
+        child: Row(children: [
+          Expanded(
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(q.me ? 'الرد على رسالتك' : 'الرد على IRIS',
+                        style: const TextStyle(
+                            color: kIrisAccent,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(t,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Colors.white60, fontSize: 12.5)),
+                  ]),
+            ),
+          ),
+          GestureDetector(
+            onTap: () => setState(() => _replyTo = null),
+            child: const Padding(
+                padding: EdgeInsets.all(6),
+                child: Icon(Icons.close, size: 18, color: Colors.white54)),
+          ),
+        ]),
+      ),
+    );
+  }
 
   Widget _bubbleRaw(_Msg m) {
     if (m.voiceSec != null) return _voiceBubble(m);
@@ -903,19 +1242,63 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (m.quote != null && m.quote!.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(.2),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border(
+                        right: BorderSide(color: kIrisAccent, width: 3))),
+                child: Text(m.quote!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        const TextStyle(color: Colors.white60, fontSize: 12.5)),
+              ),
             if (!m.me && hasCodeFence(m.text))
               RichReply(m.text)
             else
               Text(m.text,
                   style: const TextStyle(
                       color: Colors.white, fontSize: 15, height: 1.6)),
+            if (!m.me && m.sources.isNotEmpty) _sourcesRow(m),
+            if (!m.me && m.limited)
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                    color: const Color(0xFF2A2416),
+                    borderRadius: BorderRadius.circular(10)),
+                child: const Text(
+                    'حد البحث اليومي خلص، فالمعلومة دي ممكن تكون قديمة. جرّب بكرة.',
+                    style: TextStyle(color: Color(0xFFE6C77A), fontSize: 12.5)),
+              ),
             if (m.me)
               Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Ticks(m.status)),
           ]),
     );
-    if (m.me) return Align(alignment: Alignment.centerRight, child: bub);
+    final bubR = m.react == null
+        ? bub
+        : Stack(clipBehavior: Clip.none, children: [
+            bub,
+            Positioned(
+              bottom: -2,
+              left: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                    color: _card,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white12)),
+                child: Text(m.react!, style: const TextStyle(fontSize: 14)),
+              ),
+            ),
+          ]);
+    if (m.me) return Align(alignment: Alignment.centerRight, child: bubR);
     // رد آيرس: أيقونة سماعة جنب الفقاعة في الناحية الفاضية، بتقرا الرد بصوت عالي
     return Align(
       alignment: Alignment.centerLeft,
@@ -923,7 +1306,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
           mainAxisSize: MainAxisSize.min,
           textDirection: TextDirection.ltr,
           children: [
-            Flexible(child: bub),
+            Flexible(child: bubR),
             const SizedBox(width: 8),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -1396,6 +1779,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
       );
     }
     return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_replyTo != null) _replyBar(),
       if (!_liveOn)
         SuggestionStrip(
             chips: _chips,
@@ -1561,31 +1945,8 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                                     child: ThinkingChip(anim: _think)),
                               if (_phase == 'web')
                                 Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Container(
-                                    width: 250,
-                                    margin: const EdgeInsets.only(top: 6),
-                                    padding:
-                                        const EdgeInsets.fromLTRB(10, 6, 10, 6),
-                                    decoration: BoxDecoration(
-                                        color: _card.withOpacity(.9),
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                            color:
-                                                kIrisAccent.withOpacity(.25))),
-                                    child: Row(children: [
-                                      AnimatedBuilder(
-                                          animation: _think,
-                                          builder: (_, __) => Transform.rotate(
-                                              angle: _think.value * 2 * math.pi,
-                                              child: const IrisLogo(size: 20))),
-                                      const SizedBox(width: 8),
-                                      const Expanded(
-                                          child:
-                                              LaserSwapLine(lines: kWebSteps)),
-                                    ]),
-                                  ),
-                                ),
+                                    alignment: Alignment.centerLeft,
+                                    child: SearchingChip(anim: _think)),
                             ],
                           ),
                         if (_fpOffer) _fpOfferCard(),
