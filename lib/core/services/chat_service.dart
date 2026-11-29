@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 // ذكاء آيرس (الرد على الرسائل). نقطة التوصيل للـ Cloudflare Worker.
 // لما محمود ينشر الـ Worker: حط رابطه في kChatEndpoint وكلمة السر المشتركة في kAppToken.
@@ -17,15 +18,35 @@ class ChatTurn {
   const ChatTurn(this.role, this.text);
 }
 
+class ChatSource {
+  final String title;
+  final String url;
+  const ChatSource(this.title, this.url);
+  String get host {
+    try {
+      var h = Uri.parse(url).host;
+      if (h.startsWith('www.')) h = h.substring(4);
+      return h;
+    } catch (_) {
+      return url;
+    }
+  }
+}
+
 class ChatResult {
   final String? text;
   final String? error;
-  const ChatResult.ok(String t)
+  final List<ChatSource> sources;
+  final bool searchLimited;
+  const ChatResult.ok(String t,
+      {this.sources = const [], this.searchLimited = false})
       : text = t,
         error = null;
   const ChatResult.fail(String e)
       : text = null,
-        error = e;
+        error = e,
+        sources = const [],
+        searchLimited = false;
   bool get ok => text != null;
 }
 
@@ -70,10 +91,21 @@ class HttpChatService implements ChatService {
       e == 'empty';
 
   Future<ChatResult> _once(List<ChatTurn> history, String mode, String lang,
-      String? name) async {
+      String? name,
+      {bool useJwt = true}) async {
     try {
       final headers = {'Content-Type': 'application/json'};
-      if (kAppToken.isNotEmpty) headers['X-IRIS-Token'] = kAppToken;
+      String? jwt;
+      if (useJwt) {
+        try {
+          jwt = Supabase.instance.client.auth.currentSession?.accessToken;
+        } catch (_) {}
+      }
+      if (jwt != null) {
+        headers['Authorization'] = 'Bearer $jwt';
+      } else if (kAppToken.isNotEmpty) {
+        headers['X-IRIS-Token'] = kAppToken;
+      }
       final res = await http
           .post(Uri.parse(endpoint),
               headers: headers,
@@ -86,10 +118,24 @@ class HttpChatService implements ChatService {
                 if (name != null && name.trim().isNotEmpty) 'name': name,
               }))
           .timeout(const Duration(seconds: 70));
+      if (res.statusCode == 401 && jwt != null) {
+        return _once(history, mode, lang, name, useJwt: false);
+      }
       if (res.statusCode != 200) return ChatResult.fail('http_${res.statusCode}');
-      final t = (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['text'];
+      final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+      final t = j['text'];
       if (t is! String || t.trim().isEmpty) return const ChatResult.fail('empty');
-      return ChatResult.ok(t.trim());
+      final srcs = <ChatSource>[];
+      final raw = j['sources'];
+      if (raw is List) {
+        for (final x in raw) {
+          if (x is Map && x['url'] is String) {
+            srcs.add(ChatSource('${x['title'] ?? ''}', x['url'] as String));
+          }
+        }
+      }
+      return ChatResult.ok(t.trim(),
+          sources: srcs, searchLimited: j['search_limited'] == true);
     } on TimeoutException {
       return const ChatResult.fail('timeout');
     } on SocketException {
