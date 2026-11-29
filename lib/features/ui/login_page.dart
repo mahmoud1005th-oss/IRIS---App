@@ -862,7 +862,7 @@ class _LoginPageState extends State<LoginPage>
 
     return Row(
       children: [
-        b(FontAwesomeIcons.google, 'Google', () async => _soon('Google')),
+        b(FontAwesomeIcons.google, 'Google', _auth.signInWithGoogle),
         b(FontAwesomeIcons.microsoft, 'Microsoft', () async => _soon('Microsoft')),
         b(FontAwesomeIcons.github, 'GitHub', _auth.signInWithGitHub),
       ],
@@ -1692,7 +1692,7 @@ class _LoginPageState extends State<LoginPage>
             icon: FontAwesomeIcons.google,
             label: 'Google',
             uiScale: uiScale,
-            onTap: () => _signInSocial(() async => _soon('Google'))),
+            onTap: () => _signInSocial(_auth.signInWithGoogle)),
         SizedBox(width: 12 * uiScale),
         _socialButton(
             icon: FontAwesomeIcons.microsoft,
