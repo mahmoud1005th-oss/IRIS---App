@@ -71,6 +71,8 @@ class _Msg {
   String? react; // تفاعل بإيموجي النظام
   List<ChatSource> sources; // مصادر البحث
   bool limited; // حد البحث خلص
+  String? img; // مسار صورة مولّدة على التليفون
+  String? overlay; // نص بيتكتب فوق الصورة (بيترسم في التطبيق)
   _Msg(this.text, this.me,
       {this.voiceSec,
       this.path,
@@ -78,7 +80,9 @@ class _Msg {
       this.quote,
       this.react,
       this.sources = const [],
-      this.limited = false});
+      this.limited = false,
+      this.img,
+      this.overlay});
   Map<String, dynamic> toJson() => {
         't': text,
         'me': me,
@@ -91,6 +95,8 @@ class _Msg {
             for (final x in sources) {'t': x.title, 'u': x.url}
           ],
         if (limited) 'l': true,
+        if (img != null) 'i': img,
+        if (overlay != null && overlay!.isNotEmpty) 'o': overlay,
       };
   static _Msg fromJson(Map<String, dynamic> j) {
     final srcs = <ChatSource>[];
@@ -109,7 +115,9 @@ class _Msg {
         quote: j['q'] as String?,
         react: j['r'] as String?,
         sources: srcs,
-        limited: j['l'] == true);
+        limited: j['l'] == true,
+        img: j['i'] as String?,
+        overlay: j['o'] as String?);
   }
 }
 
@@ -366,6 +374,8 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
   int _recSec = 0;
   Timer? _recTimer;
   IrisMode _mode = IrisMode.auto;
+  bool _deep = false; // Deep Search شغال: بحث أعمق، الرد نص بس
+  IrisMode? _autoPick; // الموديل اللي Auto اختاره للرد الأخير
   bool _menuOpen = false;
   late final AnimationController _pulse = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1200));
@@ -861,6 +871,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     String? aiText;
     List<ChatSource> aiSources = const [];
     bool aiLimited = false;
+    String? aiTier;
     if (_chat.connected) {
       // الذكاء متوصل: الرد الحقيقي من السيرفر (الرسائل الصوتية بتتبعت لما التفريغ يتوصل)
       final hist = [
@@ -873,10 +884,12 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                     ? 'ردًا على الرسالة دي: "${x.quote}"\n${x.text}'
                     : x.text)
       ];
-      final r = await _chat.reply(hist, mode: _mode.name, name: _nameForChat);
+      final r = await _chat.reply(hist,
+          mode: _deep ? 'deep_search' : _mode.name, name: _nameForChat);
       aiText = r.text ?? _errText(r.error);
       aiSources = r.sources;
       aiLimited = r.searchLimited;
+      aiTier = r.tier;
     } else {
       await Future.delayed(web
           ? Duration(milliseconds: 1900 * kWebSteps.length + 400)
@@ -886,6 +899,15 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     _waitTok++;
     setState(() {
       _phase = '';
+      if (_mode == IrisMode.auto && !_deep && aiTier != null) {
+        _autoPick = aiTier == 'lite'
+            ? IrisMode.flashLite
+            : aiTier == 'flash'
+                ? IrisMode.flash
+                : aiTier == 'pro'
+                    ? IrisMode.proLite
+                    : null;
+      }
       _msgs.add(_Msg(
           aiText ??
               (m.voiceSec != null ? kVoiceReply : (web ? kWebReply : kTestReply)),
@@ -1004,6 +1026,289 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
               duration: const Duration(milliseconds: 250),
               curve: Curves.easeOut);
       });
+
+  bool _chipFilled(IrisMode m) =>
+      m != IrisMode.auto &&
+      (_mode == m || (_mode == IrisMode.auto && _autoPick == m));
+
+  // أيقونة السماعة: مش بتظهر على ردود فيها كود، ولا على رسالة نهاية Live، ولا على الصور والأخطاء
+  bool _showSpeaker(_Msg m) =>
+      !(hasCodeFence(m.text) ||
+          m.text.startsWith('انتهت المحادثة المباشرة') ||
+          m.text.startsWith(kErrMark) ||
+          m.img != null);
+
+  void _note(String t) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(t, textDirection: TextDirection.rtl),
+      duration: const Duration(seconds: 2),
+    ));
+  }
+
+  Widget _deepPill() => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: GestureDetector(
+            onTap: () => setState(() => _deep = false),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                  color: kIrisAccent.withOpacity(.16),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: kIrisAccent.withOpacity(.7))),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.travel_explore, size: 15, color: kIrisAccent),
+                const SizedBox(width: 6),
+                const Text('Deep Search ON · الرد نص بس',
+                    style: TextStyle(
+                        color: kIrisAccent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800)),
+                const SizedBox(width: 6),
+                const Icon(Icons.close, size: 14, color: kIrisAccent),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  Widget _imgView(_Msg m) {
+    final f = File(m.img!);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(children: [
+            Image.file(f,
+                width: 290,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                    width: 290,
+                    height: 120,
+                    alignment: Alignment.center,
+                    color: Colors.black26,
+                    child: const Text('الصورة اتمسحت من الموبايل',
+                        style: TextStyle(color: Colors.white54)))),
+            if ((m.overlay ?? '').isNotEmpty)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 22, 12, 12),
+                  decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, Color(0xCC000000)])),
+                  child: Text(m.overlay!,
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.rtl,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          height: 1.3)),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 4),
+        const Text('صورة مولّدة بالذكاء الاصطناعي',
+            style: TextStyle(color: Colors.white38, fontSize: 11)),
+      ]),
+    );
+  }
+
+  void _plusMenu() {
+    Widget tile(IconData ic, String label, VoidCallback onTap,
+            {bool soon = false}) =>
+        Expanded(
+          child: GestureDetector(
+            onTap: onTap,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 5),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              decoration: BoxDecoration(
+                  color: _card,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white12)),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(ic, color: soon ? Colors.white38 : kIrisAccent, size: 26),
+                const SizedBox(height: 6),
+                Text(label,
+                    style: TextStyle(
+                        color: soon ? Colors.white54 : Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700)),
+                if (soon)
+                  const Text('قريباً',
+                      style: TextStyle(color: Color(0xFFE6C77A), fontSize: 11)),
+              ]),
+            ),
+          ),
+        );
+    Widget row(IconData ic, String label, String sub, VoidCallback onTap,
+            {bool soon = false, Widget? trailing}) =>
+        ListTile(
+          onTap: onTap,
+          leading: Icon(ic, color: soon ? Colors.white38 : kIrisAccent),
+          title: Text(label,
+              style: TextStyle(
+                  color: soon ? Colors.white54 : Colors.white,
+                  fontWeight: FontWeight.w700)),
+          subtitle: Text(sub,
+              style: const TextStyle(color: Colors.white38, fontSize: 12)),
+          trailing: trailing ??
+              (soon
+                  ? const Text('قريباً',
+                      style: TextStyle(color: Color(0xFFE6C77A), fontSize: 12))
+                  : null),
+        );
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0B1118),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (c) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                tile(Icons.image_outlined, 'صورة', () {
+                  Navigator.pop(c);
+                  _soon(context, 'إرسال صورة');
+                }, soon: true),
+                tile(Icons.videocam_outlined, 'فيديو', () {
+                  Navigator.pop(c);
+                  _soon(context, 'إرسال فيديو');
+                }, soon: true),
+                tile(Icons.insert_drive_file_outlined, 'ملف', () {
+                  Navigator.pop(c);
+                  _soon(context, 'إرسال ملف');
+                }, soon: true),
+              ]),
+              const SizedBox(height: 8),
+              const Divider(color: Colors.white12),
+              row(Icons.travel_explore, 'Deep Search',
+                  'بحث أعمق بمصادر. الرد نص بس والصوت بيتقفل', () {
+                Navigator.pop(c);
+                setState(() => _deep = !_deep);
+              },
+                  trailing: Switch(
+                      value: _deep,
+                      activeColor: kIrisAccent,
+                      onChanged: (v) {
+                        Navigator.pop(c);
+                        setState(() => _deep = v);
+                      })),
+              row(Icons.auto_awesome, 'إنشاء صورة',
+                  'اوصفلي الصورة وآيرس يرسمها (٥ صور في اليوم)', () {
+                Navigator.pop(c);
+                _createImage();
+              }),
+              row(Icons.school_outlined, 'وضع الطالب', 'شرح منظم بوحدات وأسئلة', () {
+                Navigator.pop(c);
+                _soon(context, 'وضع الطالب');
+              }, soon: true),
+              row(Icons.draw_outlined, 'Canvas', 'مساحة كتابة وتعديل', () {
+                Navigator.pop(c);
+                _soon(context, 'Canvas');
+              }, soon: true),
+              row(Icons.bolt_outlined, 'تركيز الطاقة', 'الإنتاجية وتركيزك', () {
+                Navigator.pop(c);
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const WatchFlowPage()));
+              }),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _createImage() async {
+    final pc = TextEditingController();
+    final oc = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF0B1118),
+          title: const Text('إنشاء صورة',
+              style: TextStyle(color: Colors.white, fontSize: 17)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: pc,
+              autofocus: true,
+              maxLines: 3,
+              maxLength: 300,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                  hintText: 'اوصف الصورة (عربي أو إنجليزي)',
+                  hintStyle: TextStyle(color: Colors.white38)),
+            ),
+            TextField(
+              controller: oc,
+              maxLength: 60,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                  hintText: 'نص يتكتب فوق الصورة (اختياري)',
+                  hintStyle: TextStyle(color: Colors.white38)),
+            ),
+            const Text(
+                'الكتابة جوه الصورة بتتحط من التطبيق عشان تطلع عربي مظبوط.',
+                style: TextStyle(color: Colors.white38, fontSize: 11.5)),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('إلغاء')),
+            TextButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('اعمل الصورة',
+                    style: TextStyle(color: kIrisAccent))),
+          ],
+        ),
+      ),
+    );
+    final prompt = pc.text.trim();
+    final over = oc.text.trim();
+    pc.dispose();
+    oc.dispose();
+    if (ok != true || prompt.isEmpty || !mounted) return;
+    setState(() {
+      _msgs.add(_Msg('اعمل صورة: $prompt', true, status: 2));
+      _phase = 'thinking';
+    });
+    _toBottom();
+    final r = await generateImage(prompt);
+    String? path;
+    if (r.bytes != null) {
+      try {
+        final d = await getApplicationDocumentsDirectory();
+        final f = File('${d.path}/iris_img_${DateTime.now().millisecondsSinceEpoch}.jpg');
+        await f.writeAsBytes(r.bytes!);
+        path = f.path;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _phase = '';
+      if (path != null) {
+        _msgs.add(_Msg('صورة: $prompt', false, img: path, overlay: over));
+      } else {
+        _msgs.add(_Msg(kErrMark + (r.error ?? 'مقدرتش أحفظ الصورة على الموبايل.'), false));
+      }
+    });
+    _saveThread();
+    _toBottom();
+  }
 
   void _toggleLive() {
     if (_liveOn) {
@@ -1287,9 +1592,10 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                     style:
                         const TextStyle(color: Colors.white60, fontSize: 12.5)),
               ),
-            if (!m.me)
+            if (m.img != null) _imgView(m),
+            if (!m.me && m.img == null)
               RichReply(m.text)
-            else
+            else if (m.me)
               Text(m.text,
                   style: const TextStyle(
                       color: Colors.white, fontSize: 15, height: 1.6)),
@@ -1337,11 +1643,16 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
           textDirection: TextDirection.ltr,
           children: [
             Flexible(child: bubR),
-            const SizedBox(width: 8),
+            if (_showSpeaker(m)) const SizedBox(width: 8),
+            if (_showSpeaker(m))
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => _speak(m),
-              child: Container(
+              onTap: _deep
+                  ? () => _note('الصوت متوقف وإنت في Deep Search، الرد نص بس')
+                  : () => _speak(m),
+              child: Opacity(
+                opacity: _deep ? .35 : 1,
+                child: Container(
                 width: 30,
                 height: 30,
                 decoration: BoxDecoration(
@@ -1358,7 +1669,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                         : Icons.volume_up_rounded,
                     size: 16,
                     color: _speaking == m ? kIrisAccent : Colors.white60),
-              ),
+              )),
             ),
           ]),
     );
@@ -1597,15 +1908,25 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
           for (final m in IrisMode.values)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _mode = m),
+              onTap: () => setState(() {
+                _mode = m;
+                _autoPick = null;
+              }),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                 decoration: BoxDecoration(
-                    color: _mode == m ? kIrisAccent : Colors.transparent,
-                    borderRadius: BorderRadius.circular(15)),
+                    color: _chipFilled(m) ? kIrisAccent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(15),
+                    border: (_mode == IrisMode.auto && m == IrisMode.auto)
+                        ? Border.all(color: kIrisAccent, width: 1.4)
+                        : null),
                 child: Text(_modeInfo[m]![0],
                     style: TextStyle(
-                        color: _mode == m ? Colors.black : Colors.white60,
+                        color: _chipFilled(m)
+                            ? Colors.black
+                            : ((_mode == IrisMode.auto && m == IrisMode.auto)
+                                ? kIrisAccent
+                                : Colors.white60),
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800)),
               ),
@@ -1810,6 +2131,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     }
     return Column(mainAxisSize: MainAxisSize.min, children: [
       if (_replyTo != null) _replyBar(),
+      if (_deep) _deepPill(),
       if (!_liveOn)
         SuggestionStrip(
             chips: _chips,
@@ -1835,6 +2157,14 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                 border: Border.all(
                     color: kIrisAccent.withOpacity(_liveOn ? .15 : .4))),
             child: Row(children: [
+              GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _liveOn ? null : _plusMenu,
+                  child: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Icon(Icons.add_circle_outline_rounded,
+                          size: 26,
+                          color: _liveOn ? Colors.white24 : kIrisAccent))),
               Expanded(
                 child: TextField(
                   controller: _ctrl,
