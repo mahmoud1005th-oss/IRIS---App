@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'login_page.dart' show kIrisAccent, IrisLogo, LoginPage;
 import 'v34_home.dart' show IrisHome;
 import '../../core/services/auth_service.dart';
+import '../../core/services/voice_service.dart';
+import 'package:audioplayers/audioplayers.dart';
 
 // واجهة جانبية جديدة (V3.5): واجهة فقط، مفيش ربط حقيقي.
 const Color _bg = Color(0xFF05080C);
@@ -336,7 +338,7 @@ class SettingsV5 extends StatelessWidget {
                     ),
                   )),
               _group('الحساب', [
-                _srow(Icons.record_voice_over_outlined, 'تغيير الصوت', val: 'ذكر', to: const VoiceV6()),
+                _srow(Icons.record_voice_over_outlined, 'تغيير الصوت', to: const VoiceV6()),
                 _srow(Icons.person_add_alt_outlined, 'إضافة أو إنشاء حساب آخر', sub: 'سجّل دخول بحساب موجود أو اعمل حساب جديد', to: const AddAccountV6()),
                 _srow(Icons.devices, 'الأجهزة المتصلة', sub: '٤ أجهزة مرتبطة بحسابك', last: true, to: const DevicesV5()),
               ]),
@@ -739,15 +741,121 @@ class NotificationsV6 extends StatelessWidget {
       ], off: 'الإشعارات الحقيقية محتاجة خدمة إشعارات (لسه). الشكل بس.');
 }
 
-class VoiceV6 extends StatelessWidget {
+class VoiceV6 extends StatefulWidget {
   const VoiceV6({super.key});
   @override
-  Widget build(BuildContext c) => _subScreen('تغيير الصوت', [
-        _group('الصوت', [_pills('نوع الصوت', ['ذكر', 'أنثى'], 0)]),
-        _group('اختيار الصوت', [_srow(Icons.graphic_eq, 'صوت عصبي طبيعي (سيرفر)', sub: 'ذكر / أنثى بصوتين مختلفين', val: 'قريباً'), _srow(Icons.phone_android, 'صوت الجهاز (احتياطي)', sub: 'من أصوات موبايلك العربية', last: true)]),
-        _group('الضبط', [_slide('السرعة', .45, 'عادي'), _slide('النبرة', .5, 'عادي')]),
-        _btn('جرّب الصوت'),
-      ], off: 'الصوت العصبي محتاج سيرفر، لسه مش شغال. صوت الجهاز شغال.');
+  State<VoiceV6> createState() => _VoiceV6State();
+}
+
+class _VoiceV6State extends State<VoiceV6> {
+  String _sel = 'Charon';
+  String? _loading;
+  String? _playing;
+  String _gender = 'male';
+  AudioPlayer? _pl;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      _gender = sp.getString('iris_gender') ?? 'male';
+    } catch (_) {}
+    final v = await VoiceService.selected(gender: _gender);
+    if (mounted) setState(() => _sel = v);
+  }
+
+  @override
+  void dispose() {
+    _pl?.dispose();
+    super.dispose();
+  }
+
+  void _msg(String t) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Directionality(textDirection: TextDirection.rtl, child: Text(t))));
+  }
+
+  Future<void> _listen(IrisVoiceInfo v) async {
+    if (_playing == v.id) {
+      await _pl?.stop();
+      if (mounted) setState(() => _playing = null);
+      return;
+    }
+    setState(() => _loading = v.id);
+    final path = await VoiceService.synth(kVoiceDemo, voice: v.id, raw: true);
+    if (!mounted) return;
+    setState(() => _loading = null);
+    if (path == null) {
+      final e = VoiceService.lastError;
+      _msg(e == 'offline'
+          ? 'مفيش إنترنت دلوقتي'
+          : 'الصوت مشغول دلوقتي (الحد المجاني دقيقة). جرّب كمان شوية');
+      return;
+    }
+    try {
+      _pl ??= AudioPlayer();
+      await _pl!.stop();
+      setState(() => _playing = v.id);
+      _pl!.onPlayerComplete.first.then((_) {
+        if (mounted && _playing == v.id) setState(() => _playing = null);
+      });
+      await _pl!.play(DeviceFileSource(path));
+    } catch (_) {
+      if (mounted) setState(() => _playing = null);
+    }
+  }
+
+  Widget _row(IrisVoiceInfo v, bool last) {
+    final on = _sel == v.id;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () async {
+        await VoiceService.select(v.id);
+        if (mounted) setState(() => _sel = v.id);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: Colors.white10))),
+        child: Row(children: [
+          Icon(on ? Icons.radio_button_checked : Icons.radio_button_off, color: on ? kIrisAccent : Colors.white38, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${v.label}  (${v.id})', style: const TextStyle(color: Colors.white, fontSize: 14.5)),
+              Text(v.desc, style: const TextStyle(color: Colors.white38, fontSize: 11)),
+            ]),
+          ),
+          GestureDetector(
+            onTap: _loading != null ? null : () => _listen(v),
+            child: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: on ? kIrisAccent : Colors.white30)),
+              child: _loading == v.id
+                  ? const Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2, color: kIrisAccent))
+                  : Icon(_playing == v.id ? Icons.stop_rounded : Icons.play_arrow_rounded, color: kIrisAccent, size: 22),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final males = kIrisVoices.where((x) => !x.female).toList();
+    final females = kIrisVoices.where((x) => x.female).toList();
+    return _subScreen('تغيير الصوت', [
+      _group('أصوات ذكور', [for (var i = 0; i < males.length; i++) _row(males[i], i == males.length - 1)]),
+      _group('أصوات إناث', [for (var i = 0; i < females.length; i++) _row(females[i], i == females.length - 1)]),
+      const SizedBox(height: 6),
+    ], off: 'دوس على ▶ تسمع الصوت، ودوس على الاسم تختاره. لو السيرفر مشغول آيرس بيقرا بصوت الموبايل.');
+  }
 }
 
 class MediaV6 extends StatelessWidget {
