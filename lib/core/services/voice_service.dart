@@ -50,19 +50,36 @@ class VoiceService {
     await sp.setString(kVoicePrefKey, id);
   }
 
-  static String _clean(String t) {
+  // نص عادي للنطق: من غير ماركداون ولا إيموجي ولا جداول
+  static String plain(String t) {
     var s = t
         .replaceAll(RegExp(r'```[\s\S]*?```'), ' ')
         .replaceAll(RegExp(r'https?://\S+'), ' ')
-        .replaceAll(RegExp(r'[*#`_>|~]+'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r'^.*\|.*\|.*$', multiLine: true), ' ') // صفوف الجداول مش بتتقرا
+        .replaceAll(RegExp(r'^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$', multiLine: true), ' ')
+        .replaceAll(RegExp(r'^\s*([-*_])(\s*\1){2,}\s*$', multiLine: true), ' ')
+        .replaceAll(RegExp(r'^\s*#{1,6}\s*', multiLine: true), '')
+        .replaceAll(RegExp(r'^\s*[-*•]\s+', multiLine: true), '')
+        .replaceAll(RegExp(r'[*#`_>~]+'), '')
+        .replaceAll(RegExp(r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]', unicode: true), '')
+        .replaceAll(RegExp(r'[ \t]+'), ' ')
+        .replaceAll(RegExp(r'\n\s*\n+'), '\n')
         .trim();
-    if (s.length > 450) {
-      s = s.substring(0, 450);
-      final i = s.lastIndexOf(RegExp(r'[.!?؟،\n]'));
-      if (i > 200) s = s.substring(0, i + 1);
-    }
     return s;
+  }
+
+  static const int kMaxNeural = 450;
+
+  // أول جزء من الرد بيتقطع عند آخر نهاية جملة أو سطر (مش في نص الكلمة)
+  static ({String text, bool cut}) prepare(String t) {
+    var s = plain(t).replaceAll('\n', '. ').replaceAll(RegExp(r'\.\s*\.'), '.').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (s.length <= kMaxNeural) return (text: s, cut: false);
+    var head = s.substring(0, kMaxNeural);
+    var i = head.lastIndexOf(RegExp(r'[.!?؟]'));
+    if (i < 80) i = head.lastIndexOf(RegExp(r'[،,؛;:]'));
+    if (i < 80) i = head.lastIndexOf(' ');
+    if (i < 80) i = kMaxNeural - 1;
+    return (text: head.substring(0, i + 1).trim(), cut: true);
   }
 
   // بيرجع مسار ملف wav، أو null لو فشل (والسبب في lastError)
@@ -71,7 +88,7 @@ class VoiceService {
     lastError = null;
     try {
       final v = voice ?? await selected(gender: gender);
-      final clean = raw ? text : _clean(text);
+      final clean = raw ? text : prepare(text).text;
       if (clean.isEmpty) {
         lastError = 'empty';
         return null;
