@@ -36,6 +36,8 @@ jobs:
         run: sed -i 's#</queries>#<intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>#' android/app/src/main/AndroidManifest.xml
       - name: Add sign-in return link (iris://login-callback) for Google, GitHub etc.
         run: sed -i '/<\/activity>/i\            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="iris" android:host="login-callback"/></intent-filter>' android/app/src/main/AndroidManifest.xml
+      - name: Turn off Flutter deep-link routing so Supabase handles iris://login-callback
+        run: sed -i '/<\/activity>/i\            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />' android/app/src/main/AndroidManifest.xml
       - name: Use FlutterFragmentActivity (required by local_auth biometrics)
         run: |
           f=$(grep -rl 'FlutterActivity()' android/app/src/main/kotlin | head -1)
