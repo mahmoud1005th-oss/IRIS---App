@@ -22,6 +22,21 @@ class AuthService {
     }
   }
 
+  // كل أحداث الدخول (بما فيها الأخطاء) عشان شاشة الدخول تعرف لو رجوع جوجل فشل
+  Stream<AuthState> get authStates {
+    if (!supabaseConfigured) return const Stream.empty();
+    try {
+      return _changes;
+    } catch (_) {
+      return const Stream.empty();
+    }
+  }
+
+  static String describeError(Object e) {
+    if (e is AuthException) return e.message;
+    return e.toString();
+  }
+
   static String _msg(Object e) {
     if (e is AuthException) return e.message;
     return 'Network problem. Check your internet and try again.';
