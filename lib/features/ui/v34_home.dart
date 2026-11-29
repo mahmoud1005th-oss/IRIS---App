@@ -357,6 +357,8 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
   final _scroll = ScrollController();
   final _msgs = <_Msg>[];
   String _phase = ''; // '' | thinking | web
+  int _waitTok = 0;
+  int _speechSession = 0;
   bool _liveOn = false;
   int _liveSec = 0;
   Timer? _liveTimer;
@@ -583,59 +585,74 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
         SnackBar(content: Text(s, textDirection: TextDirection.rtl)));
   }
 
-  void _stopAllSpeech() {
-    try {
-      _tts.stop();
-    } catch (_) {}
-    try {
-      _player?.stop();
-    } catch (_) {}
+  Future<void> _stopAllSpeech() async {
     final d = _speakDone;
     if (d != null && !d.isCompleted) d.complete();
+    try {
+      await _tts.stop();
+    } catch (_) {}
+    try {
+      await _player?.stop();
+    } catch (_) {}
   }
 
-  Future<bool> _speakNeural(_Msg m) async {
+  // 0 = خلص أو اتلغى (مفيش رجوع لصوت الموبايل) · 2 = فشل قبل ما الصوت يبدأ
+  Future<int> _speakNeural(_Msg m, int my) async {
+    var started = false;
     try {
-      if (hasCodeFence(m.text)) return false;
+      if (hasCodeFence(m.text)) return 2;
+      final prep = VoiceService.prepare(m.text);
+      if (prep.text.isEmpty) return 2;
       setState(() => _speaking = m);
-      final path = await VoiceService.synth(m.text, gender: _gender);
-      if (!mounted || _speaking != m) return true; // اتلغت
-      if (path == null) return false;
+      final path = await VoiceService.synth(prep.text, gender: _gender, raw: true);
+      if (!mounted || my != _speechSession) return 0; // اتلغت أو اتبدلت برسالة تانية
+      if (path == null) return 2;
       _player ??= AudioPlayer();
       await _player!.stop();
+      if (my != _speechSession) return 0;
       final done = Completer<void>();
       _speakDone = done;
       final sub = _player!.onPlayerComplete.listen((_) {
         if (!done.isCompleted) done.complete();
       });
+      started = true;
       await _player!.play(DeviceFileSource(path));
+      if (prep.cut && mounted && my == _speechSession) {
+        _snack('قرأت أول جزء بس من الرد (الصوت العصبي المجاني محدود)');
+      }
       await done.future.timeout(const Duration(minutes: 4), onTimeout: () {});
       await sub.cancel();
-      if (mounted && _speaking == m) setState(() => _speaking = null);
-      return true;
+      if (mounted && my == _speechSession && _speaking == m) {
+        setState(() => _speaking = null);
+      }
+      return 0;
     } catch (_) {
-      return false;
+      // لو الصوت بدأ فعلاً ما نرجعش لصوت الموبايل (ده كان سبب التداخل)
+      return started ? 0 : 2;
     }
   }
 
   Future<void> _speak(_Msg m) async {
     if (_speaking == m) {
-      _stopAllSpeech();
+      _speechSession++;
+      await _stopAllSpeech();
       if (mounted) setState(() => _speaking = null);
       return;
     }
-    _stopAllSpeech();
-    if (await _speakNeural(m)) return;
-    if (!mounted) return;
+    final my = ++_speechSession;
+    await _stopAllSpeech();
+    if (my != _speechSession) return;
+    final r = await _speakNeural(m, my);
+    if (r == 0 || !mounted || my != _speechSession) return;
     setState(() => _speaking = null);
     if (!_fallbackTold && !hasCodeFence(m.text)) {
       _fallbackTold = true;
       _snack('الصوت العصبي مش متاح دلوقتي، هقرا بصوت الموبايل');
     }
-    await _speakDevice(m);
+    await _speakDevice(m, my);
   }
 
-  Future<void> _speakDevice(_Msg m) async {
+  Future<void> _speakDevice(_Msg m, int my) async {
     try {
       await _ttsInit;
       if (_gender != 'female' && _voiceNote != 'ok' && !_voiceTold) {
@@ -644,13 +661,10 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
             ? 'مفيش صوت عربي متسطّب. نزّل صوت عربي رجالي من إعدادات الموبايل > تحويل النص إلى كلام > محرك جوجل > تثبيت بيانات الصوت'
             : 'مفيش صوت عربي رجالي متسطّب. نزّل واحد من إعدادات الموبايل > تحويل النص إلى كلام > محرك جوجل > تثبيت بيانات الصوت');
       }
-      if (_speaking == m) {
-        await _tts.stop();
-        if (mounted) setState(() => _speaking = null);
-        return;
-      }
+      if (my != _speechSession) return;
       await _tts.stop();
       await _ttsInit; // استنى التجهيز لو لسه ما خلصش
+      if (my != _speechSession) return;
       if (!_ttsReady) {
         // ممكن اللغة اتحملت بعد التجهيز: جرّب تاني قبل ما نقول إنه مفيش صوت عربي
         for (final l in ['ar-EG', 'ar-SA', 'ar']) {
@@ -666,9 +680,13 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
         _snack('مفيش صوت عربي على موبايلك. نزّله من إعدادات الموبايل: الكلام (Text-to-speech) ثم Google وحمّل العربي');
         return;
       }
+      if (my != _speechSession) return;
       setState(() => _speaking = m);
       await _tts.setVolume(1.0);
-      final r = await _tts.speak(m.text);
+      var say = VoiceService.plain(m.text);
+      if (say.length > 3500) say = say.substring(0, 3500);
+      if (say.isEmpty || my != _speechSession) return;
+      final r = await _tts.speak(say);
       if (r != 1 && r != true) _snack('الصوت مش شغال دلوقتي. اتأكد إن صوت الوسائط مش مكتوم');
       if (mounted && _speaking == m) setState(() => _speaking = null);
     } catch (_) {
@@ -826,8 +844,19 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     if (!mounted) return;
     setState(() {
       m.status = 2;
-      _phase = web ? 'web' : 'thinking';
+      // لما الذكاء متوصل: مفيش مؤشر للأسئلة السريعة. لو الرد اتأخر شوية يظهر "بفكر".
+      // مؤشر "بحثت في" والمصادر بيظهروا تحت الرد بس لو السيرفر فعلاً بحث.
+      _phase = _chat.connected ? '' : (web ? 'web' : 'thinking');
     });
+    final waitTok = ++_waitTok;
+    if (_chat.connected) {
+      Future.delayed(const Duration(milliseconds: 1600), () {
+        if (mounted && waitTok == _waitTok && _phase == '') {
+          setState(() => _phase = 'thinking');
+          _toBottom();
+        }
+      });
+    }
     _toBottom();
     String? aiText;
     List<ChatSource> aiSources = const [];
@@ -854,6 +883,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
           : const Duration(milliseconds: 1500));
     }
     if (!mounted) return;
+    _waitTok++;
     setState(() {
       _phase = '';
       _msgs.add(_Msg(
@@ -1232,7 +1262,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 7),
       constraints: BoxConstraints(
-          maxWidth: (!m.me && hasCodeFence(m.text)) ? 345 : 320),
+          maxWidth: (!m.me && (hasCodeFence(m.text) || hasTable(m.text))) ? 345 : 320),
       decoration: BoxDecoration(
           color: m.me ? kIrisAccent.withOpacity(.22) : _card,
           borderRadius: BorderRadius.circular(18),
@@ -1257,7 +1287,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                     style:
                         const TextStyle(color: Colors.white60, fontSize: 12.5)),
               ),
-            if (!m.me && hasCodeFence(m.text))
+            if (!m.me)
               RichReply(m.text)
             else
               Text(m.text,
