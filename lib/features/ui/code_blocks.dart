@@ -276,6 +276,7 @@ class _CodeBoxState extends State<_CodeBox> {
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
           color: const Color(0xFF060A0F),
@@ -283,7 +284,7 @@ class _CodeBoxState extends State<_CodeBox> {
           border: Border.all(color: Colors.white12)),
       child: Directionality(
         textDirection: TextDirection.ltr,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(
             padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
             decoration: const BoxDecoration(
@@ -310,10 +311,13 @@ class _CodeBoxState extends State<_CodeBox> {
               ),
             ]),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Container(
+            width: double.infinity,
             padding: const EdgeInsets.all(12),
+            alignment: Alignment.centerLeft,
             child: SelectableText(widget.code,
+                textDirection: TextDirection.ltr,
+                textAlign: TextAlign.left,
                 style: const TextStyle(
                     color: Color(0xFFD6E4EE),
                     fontSize: 12.5,
