@@ -12,6 +12,7 @@
 <li><b>Chat messages.</b> The messages you type, plus a short recent part of the conversation, your first name and your time zone, are sent to our server (a Cloudflare Worker) so the AI can answer.</li>
 <li><b>Data kept on your phone.</b> Settings and app preferences, and any chat history the app keeps, are stored locally on your device. Voice recordings you make in the app stay on your device.</li>
 <li><b>Microphone and voice.</b> If you use voice input, the app uses your microphone and your phone's speech services. The app asks for microphone permission only for this feature.</li>
+<li><b>Reply voice.</b> When you tap the speaker icon on a reply, the text of that reply is sent to our server and to Google (Gemini) to make the spoken audio. Only the reply text is sent, not your voice recordings. If this is unavailable, the app reads the reply with your phone's own voice.</li>
 <li><b>Biometrics.</b> If you turn on app lock, your fingerprint or face is checked by Android itself. IRIS never receives or stores biometric data.</li>
 </ul>
 
@@ -52,5 +53,5 @@
 <p>Open an issue at <a href="https://github.com/mahmoud1005th-oss/IRIS---App/issues">github.com/mahmoud1005th-oss/IRIS---App/issues</a>.</p>
 
 <h2 dir="rtl" lang="ar">ملخص بالعربي</h2>
-<p dir="rtl" lang="ar">التطبيق بيستخدم بريدك واسمك لتسجيل الدخول عن طريق Supabase (ومن جوجل بناخد الاسم والإيميل بس). رسائلك بتتبعت لسيرفرنا على Cloudflare وبعدها لمزودي الذكاء الاصطناعي (Gemini وGroq وCloudflare وOpenRouter) عشان يرد عليك، وبحث الإنترنت عن طريق Tavily. سجل المحادثة والإعدادات والتسجيلات الصوتية بتفضل على موبايلك. مبنبيعش بياناتك ومفيش إعلانات. لو عايز تمسح حسابك افتح طلب على صفحة GitHub المذكورة.</p>
+<p dir="rtl" lang="ar">التطبيق بيستخدم بريدك واسمك لتسجيل الدخول عن طريق Supabase (ومن جوجل بناخد الاسم والإيميل بس). رسائلك بتتبعت لسيرفرنا على Cloudflare وبعدها لمزودي الذكاء الاصطناعي (Gemini وGroq وCloudflare وOpenRouter) عشان يرد عليك، وبحث الإنترنت عن طريق Tavily. لما تدوس على سماعة الرد، نص الرد بس بيتبعت لسيرفرنا ولجوجل (Gemini) عشان يتحول لصوت. سجل المحادثة والإعدادات والتسجيلات الصوتية بتفضل على موبايلك. مبنبيعش بياناتك ومفيش إعلانات. لو عايز تمسح حسابك افتح طلب على صفحة GitHub المذكورة.</p>
 </main></body></html>
