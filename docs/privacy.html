@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IRIS - Privacy Policy</title>
+<style>body{margin:0;background:#0B0F14;color:#E8EEF2;font-family:system-ui,Arial,sans-serif;line-height:1.7}main{max-width:760px;margin:0 auto;padding:40px 22px}h1,h2{color:#9DB9CE}a{color:#9DB9CE}</style></head>
+<body><main>
+<h1>IRIS Privacy Policy</h1>
+<p>Last updated: 29 November 2026. This policy describes how the IRIS Android app (developer: mahmoud1005th-oss, "we") handles data. <a href="index.html">Back to home</a></p>
+
+<h2>1. What we collect</h2>
+<ul>
+<li><b>Account data.</b> If you sign in with email, Google or GitHub, we receive your email address, your name (if the provider gives it) and a user ID. Sign-in is handled by Supabase (supabase.com), our authentication provider. We do not receive your Google or GitHub password. From Google we only request basic profile information (name and email).</li>
+<li><b>Chat messages.</b> The messages you type, plus a short recent part of the conversation, your first name and your time zone, are sent to our server (a Cloudflare Worker) so the AI can answer.</li>
+<li><b>Data kept on your phone.</b> Settings and app preferences, and any chat history the app keeps, are stored locally on your device. Voice recordings you make in the app stay on your device.</li>
+<li><b>Microphone and voice.</b> If you use voice input, the app uses your microphone and your phone's speech services. The app asks for microphone permission only for this feature.</li>
+<li><b>Biometrics.</b> If you turn on app lock, your fingerprint or face is checked by Android itself. IRIS never receives or stores biometric data.</li>
+</ul>
+
+<h2>2. How we use it</h2>
+<ul>
+<li>To sign you in and keep your account.</li>
+<li>To generate AI answers to your messages and, when a question needs fresh information, to search the web.</li>
+<li>To limit abuse (for example a request limit per user or per network address).</li>
+</ul>
+
+<h2>3. Who processes your data</h2>
+<p>To answer a message, our server forwards the message text to AI providers. Depending on availability these are Google (Gemini API), Groq, Cloudflare (Workers AI) and OpenRouter. For questions that need fresh information, a search query based on your message is sent to Tavily (web search). Sign-in is handled by Supabase, and our server runs on Cloudflare. These providers process data under their own privacy policies. Free tiers of some providers may use submitted content to improve their products, so do not send passwords, card numbers or other sensitive secrets in the chat.</p>
+
+<h2>4. What we do not do</h2>
+<ul>
+<li>We do not sell your data and we do not show ads.</li>
+<li>We do not track your location.</li>
+<li>We do not share your data with anyone except the service providers listed above, which are needed to run the app.</li>
+</ul>
+
+<h2>5. Storage and retention</h2>
+<p>Account data is kept as long as your account exists. Our server does not keep a long-term copy of your chat history; it only keeps small counters (such as daily search limits) tied to a user or network identifier. Any chat history the app keeps is stored on your phone, and you can delete it by clearing the app's data or uninstalling the app.</p>
+
+<h2>6. Your choices</h2>
+<ul>
+<li>You can stop using the app and uninstall it at any time.</li>
+<li>To ask us to delete your account or data, open an issue at <a href="https://github.com/mahmoud1005th-oss/IRIS---App/issues">our GitHub page</a> and tell us the email you signed in with, without including any password.</li>
+<li>You can revoke IRIS access from your Google account (Security, Third-party access) or your GitHub settings.</li>
+</ul>
+
+<h2>7. Children</h2>
+<p>IRIS is not directed at children under 13.</p>
+
+<h2>8. Changes</h2>
+<p>If the app changes how it uses data (for example when new voice features are added), we will update this page and its date.</p>
+
+<h2>9. Contact</h2>
+<p>Open an issue at <a href="https://github.com/mahmoud1005th-oss/IRIS---App/issues">github.com/mahmoud1005th-oss/IRIS---App/issues</a>.</p>
+
+<h2 dir="rtl" lang="ar">ملخص بالعربي</h2>
+<p dir="rtl" lang="ar">التطبيق بيستخدم بريدك واسمك لتسجيل الدخول عن طريق Supabase (ومن جوجل بناخد الاسم والإيميل بس). رسائلك بتتبعت لسيرفرنا على Cloudflare وبعدها لمزودي الذكاء الاصطناعي (Gemini وGroq وCloudflare وOpenRouter) عشان يرد عليك، وبحث الإنترنت عن طريق Tavily. سجل المحادثة والإعدادات والتسجيلات الصوتية بتفضل على موبايلك. مبنبيعش بياناتك ومفيش إعلانات. لو عايز تمسح حسابك افتح طلب على صفحة GitHub المذكورة.</p>
+</main></body></html>
