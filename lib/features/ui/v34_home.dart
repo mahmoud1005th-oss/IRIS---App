@@ -27,6 +27,10 @@ import 'batch3b_preview.dart' show PayFrame;
 import 'flows_preview.dart' show PhoneWatchPreview;
 import 'live_view.dart';
 import '../student/student_page.dart';
+import '../student/student_api.dart' show StudentApi;
+import 'attach_sheet.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 
 const Color _bg = Color(0xFF05080C);
 const Color _card = Color(0xFF111A24);
@@ -74,6 +78,9 @@ class _Msg {
   bool limited; // حد البحث خلص
   String? img; // مسار صورة مولّدة على التليفون
   String? overlay; // نص بيتكتب فوق الصورة (بيترسم في التطبيق)
+  String? attachName; // اسم الملف المرفق
+  String? attachPath; // مسار صورة مرفقة (للعرض)
+  String? ctx; // النص اللي بيتبعت للموديل بدل النص الظاهر (محتوى المرفق)
   _Msg(this.text, this.me,
       {this.voiceSec,
       this.path,
@@ -83,7 +90,9 @@ class _Msg {
       this.sources = const [],
       this.limited = false,
       this.img,
-      this.overlay});
+      this.overlay,
+      this.attachName,
+      this.attachPath});
   Map<String, dynamic> toJson() => {
         't': text,
         'me': me,
@@ -98,6 +107,8 @@ class _Msg {
         if (limited) 'l': true,
         if (img != null) 'i': img,
         if (overlay != null && overlay!.isNotEmpty) 'o': overlay,
+        if (attachName != null) 'an': attachName,
+        if (attachPath != null) 'ap': attachPath,
       };
   static _Msg fromJson(Map<String, dynamic> j) {
     final srcs = <ChatSource>[];
@@ -118,7 +129,9 @@ class _Msg {
         sources: srcs,
         limited: j['l'] == true,
         img: j['i'] as String?,
-        overlay: j['o'] as String?);
+        overlay: j['o'] as String?,
+        attachName: j['an'] as String?,
+        attachPath: j['ap'] as String?);
   }
 }
 
@@ -376,6 +389,10 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
   Timer? _recTimer;
   IrisMode _mode = IrisMode.auto;
   bool _deep = false; // Deep Search شغال: بحث أعمق، الرد نص بس
+  bool _imgMode = false; // وضع إنشاء الصور
+  int _imgUsed = 0; // الصور المستخدمة النهارده (محفوظة على الموبايل)
+  static const int _imgCap = 5;
+  Map<String, dynamic>? _att; // مرفق جاهز للإرسال: {name,path,img,text,state}
   IrisMode? _autoPick; // الموديل اللي Auto اختاره للرد الأخير
   bool _menuOpen = false;
   late final AnimationController _pulse = AnimationController(
@@ -413,6 +430,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _loadImgUsed();
     _refreshChips();
     _loadThread();
     _loadAcctName();
@@ -841,8 +859,9 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     }
   }
 
-  Future<void> _deliver(_Msg m, {bool web = false}) async {
-    if (m.voiceSec == null && isImageRequest(m.text)) {
+  Future<void> _deliver(_Msg m,
+      {bool web = false, bool forceImage = false, bool noImageIntent = false}) async {
+    if (forceImage || (!noImageIntent && m.voiceSec == null && isImageRequest(m.text))) {
       await _imageFromChat(m);
       return;
     }
@@ -886,8 +905,8 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
             ChatTurn(
                 x.me ? 'user' : 'assistant',
                 (x.quote != null && x.quote!.isNotEmpty)
-                    ? 'ردًا على الرسالة دي: "${x.quote}"\n${x.text}'
-                    : x.text)
+                    ? 'ردًا على الرسالة دي: "${x.quote}"\n${x.ctx ?? x.text}'
+                    : (x.ctx ?? x.text))
       ];
       final r = await _chat.reply(hist,
           mode: _deep ? 'deep_search' : _mode.name, name: _nameForChat);
@@ -925,10 +944,33 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
   }
 
   void _send() {
-    final t = _ctrl.text.trim();
+    var t = _ctrl.text.trim();
+    final att = _att;
+    if (att != null) {
+      final st = att['state'];
+      if (st == 'reading') {
+        _snack('استنى لحظة، لسه بقرا الملف');
+        return;
+      }
+      if (st != 'ready') {
+        _snack(st == 'unsupported'
+            ? 'النوع ده مش بيتقرا لسه. اشيله أو ارفع صورة أو PDF أو ملف نصي.'
+            : 'مقدرتش أقرا الملف. جرّب صورة أوضح أو شيله.');
+        return;
+      }
+      if (t.isEmpty) t = 'اشرح لي الملف ده';
+      _ctrl.clear();
+      final m = _newUserMsg(t);
+      m.attachName = att['name'] as String;
+      if (att['img'] == true) m.attachPath = att['path'] as String;
+      m.ctx = 'المستخدم أرفق ملف "${att['name']}". ده نصه (استخراج آلي، ممكن فيه أخطاء ومش شايف الصورة نفسها):\n"""\n${att['text']}\n"""\nطلبه: $t';
+      setState(() => _att = null);
+      _deliver(m, web: false, noImageIntent: true);
+      return;
+    }
     if (t.isEmpty) return;
     _ctrl.clear();
-    _deliver(_newUserMsg(t), web: _isWebQ(t));
+    _deliver(_newUserMsg(t), web: _isWebQ(t), forceImage: _imgMode);
   }
 
   _Msg _newUserMsg(String t) {
@@ -1127,114 +1169,224 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     );
   }
 
+  int get _imgLeft => (_imgCap - _imgUsed).clamp(0, _imgCap);
+
+  String _dayKey() {
+    final n = DateTime.now();
+    return '${n.year}-${n.month}-${n.day}';
+  }
+
+  Future<void> _loadImgUsed() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      if (sp.getString('iris_img_day') == _dayKey()) {
+        if (mounted) setState(() => _imgUsed = sp.getInt('iris_img_used') ?? 0);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _setImgUsed(int n) async {
+    if (mounted) setState(() => _imgUsed = n);
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString('iris_img_day', _dayKey());
+      await sp.setInt('iris_img_used', n);
+    } catch (_) {}
+  }
+
   void _plusMenu() {
-    Widget tile(IconData ic, String label, VoidCallback onTap,
-            {bool soon = false}) =>
-        Expanded(
-          child: GestureDetector(
-            onTap: onTap,
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 5),
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              decoration: BoxDecoration(
-                  color: _card,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white12)),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(ic, color: soon ? Colors.white38 : kIrisAccent, size: 26),
-                const SizedBox(height: 6),
-                Text(label,
-                    style: TextStyle(
-                        color: soon ? Colors.white54 : Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700)),
-                if (soon)
-                  const Text('قريباً',
-                      style: TextStyle(color: Color(0xFFE6C77A), fontSize: 11)),
+    showAttachSheet(
+      context,
+      AttachActions(
+        deepOn: _deep,
+        photos: _pickPhotos,
+        camera: _pickCamera,
+        files: _pickFiles,
+        drive: () => _soon(context, 'Google Drive'),
+        notes: () => _soon(context, 'الملاحظات'),
+        map: () => _soon(context, 'الخريطة'),
+        deep: () => setState(() => _deep = !_deep),
+        image: () => setState(() => _imgMode = true),
+        student: () => Navigator.push(
+            context, MaterialPageRoute(builder: (_) => StudentPage(name: _name))),
+        canvas: () => _soon(context, 'Canvas'),
+        energy: () => Navigator.push(
+            context, MaterialPageRoute(builder: (_) => const WatchFlowPage())),
+      ),
+    );
+  }
+
+  static const _imgExt = {'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'};
+  static const _txtExt = {'txt', 'md', 'csv', 'json', 'log'};
+
+  Future<void> _pickPhotos() async {
+    try {
+      final f = await ImagePicker().pickMedia();
+      if (f != null) await _attach(f.path, f.name);
+    } catch (_) {
+      _snack('مقدرتش أفتح الصور. اتأكد من إذن الصور في إعدادات الموبايل.');
+    }
+  }
+
+  Future<void> _pickCamera() async {
+    try {
+      final f = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85);
+      if (f != null) await _attach(f.path, f.name);
+    } catch (_) {
+      _snack('مقدرتش أفتح الكاميرا. اتأكد من إذن الكاميرا في إعدادات الموبايل.');
+    }
+  }
+
+  Future<void> _pickFiles() async {
+    try {
+      final r = await FilePicker.platform.pickFiles(type: FileType.any);
+      final f = r?.files.single;
+      if (f?.path != null) await _attach(f!.path!, f.name);
+    } catch (_) {
+      _snack('مقدرتش أفتح الملفات.');
+    }
+  }
+
+  // بنقرا النص من الصورة/PDF (OCR) أو الملف النصي. الفيديو والأنواع التانية مش بتتقرا لسه.
+  Future<void> _attach(String path, String name) async {
+    final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+    final isImg = _imgExt.contains(ext);
+    final isPdf = ext == 'pdf';
+    final isTxt = _txtExt.contains(ext);
+    final att = <String, dynamic>{
+      'name': name,
+      'path': path,
+      'img': isImg,
+      'text': '',
+      'state': (isImg || isPdf || isTxt) ? 'reading' : 'unsupported',
+    };
+    setState(() => _att = att);
+    if (att['state'] == 'unsupported') return;
+    try {
+      final bytes = await File(path).readAsBytes();
+      String? text;
+      if (isTxt) {
+        text = utf8.decode(bytes, allowMalformed: true);
+      } else {
+        final mime = isPdf ? 'application/pdf' : (ext == 'jpg' ? 'image/jpeg' : 'image/${ext == 'jpeg' ? 'jpeg' : ext}');
+        final r = await StudentApi().extract(mime, bytes);
+        if (r.ok) text = '${r.data!['text'] ?? ''}';
+      }
+      if (!mounted || !identical(_att, att)) return;
+      setState(() {
+        if (text != null && text.trim().isNotEmpty) {
+          att['text'] = text.length > 12000 ? text.substring(0, 12000) : text;
+          att['state'] = 'ready';
+        } else {
+          att['state'] = 'failed';
+        }
+      });
+    } catch (_) {
+      if (mounted && identical(_att, att)) setState(() => att['state'] = 'failed');
+    }
+  }
+
+  Widget _attachChip() {
+    final a = _att!;
+    final st = a['state'] as String;
+    final msg = st == 'reading'
+        ? 'بقرا الملف...'
+        : st == 'ready'
+            ? 'جاهز'
+            : st == 'failed'
+                ? 'مقدرتش أقرا النص'
+                : 'النوع ده مش بيتقرا لسه';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+          decoration: BoxDecoration(
+              color: Colors.white10,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: st == 'ready' ? kIrisAccent.withOpacity(.6) : Colors.white24)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (a['img'] == true)
+              ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.file(File(a['path'] as String), width: 34, height: 34, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const IrisGlyph(G.photo, size: 24))),
+            if (a['img'] != true) const IrisGlyph(G.file, size: 24),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 190),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(a['name'] as String,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                Text(msg, style: TextStyle(color: st == 'ready' ? kIrisAccent : Colors.white54, fontSize: 11)),
               ]),
             ),
-          ),
-        );
-    Widget row(IconData ic, String label, String sub, VoidCallback onTap,
-            {bool soon = false, Widget? trailing}) =>
-        ListTile(
-          onTap: onTap,
-          leading: Icon(ic, color: soon ? Colors.white38 : kIrisAccent),
-          title: Text(label,
-              style: TextStyle(
-                  color: soon ? Colors.white54 : Colors.white,
-                  fontWeight: FontWeight.w700)),
-          subtitle: Text(sub,
-              style: const TextStyle(color: Colors.white38, fontSize: 12)),
-          trailing: trailing ??
-              (soon
-                  ? const Text('قريباً',
-                      style: TextStyle(color: Color(0xFFE6C77A), fontSize: 12))
-                  : null),
-        );
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF0B1118),
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (c) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [
-                tile(Icons.image_outlined, 'صورة', () {
-                  Navigator.pop(c);
-                  _soon(context, 'إرسال صورة');
-                }, soon: true),
-                tile(Icons.videocam_outlined, 'فيديو', () {
-                  Navigator.pop(c);
-                  _soon(context, 'إرسال فيديو');
-                }, soon: true),
-                tile(Icons.insert_drive_file_outlined, 'ملف', () {
-                  Navigator.pop(c);
-                  _soon(context, 'إرسال ملف');
-                }, soon: true),
-              ]),
-              const SizedBox(height: 8),
-              const Divider(color: Colors.white12),
-              row(Icons.travel_explore, 'Deep Search',
-                  'بحث أعمق بمصادر. الرد نص بس والصوت بيتقفل', () {
-                Navigator.pop(c);
-                setState(() => _deep = !_deep);
-              },
-                  trailing: Switch(
-                      value: _deep,
-                      activeColor: kIrisAccent,
-                      onChanged: (v) {
-                        Navigator.pop(c);
-                        setState(() => _deep = v);
-                      })),
-              row(Icons.auto_awesome, 'إنشاء صورة',
-                  'اوصفلي الصورة وآيرس يرسمها (٥ صور في اليوم)', () {
-                Navigator.pop(c);
-                _createImage();
-              }),
-              row(Icons.school_outlined, 'وضع الطالب', 'شرح منظم بوحدات وأسئلة', () {
-                Navigator.pop(c);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => StudentPage(name: _name)));
-              }),
-              row(Icons.draw_outlined, 'Canvas', 'مساحة كتابة وتعديل', () {
-                Navigator.pop(c);
-                _soon(context, 'Canvas');
-              }, soon: true),
-              row(Icons.bolt_outlined, 'تركيز الطاقة', 'الإنتاجية وتركيزك', () {
-                Navigator.pop(c);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const WatchFlowPage()));
-              }),
-            ]),
-          ),
+            const SizedBox(width: 6),
+            if (st == 'reading')
+              const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+            GestureDetector(
+                onTap: () => setState(() => _att = null),
+                child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.close, size: 16, color: Colors.white70))),
+          ]),
         ),
       ),
     );
   }
+
+  Widget _imagePill() => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: GestureDetector(
+            onTap: () => setState(() => _imgMode = false),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                  color: kIrisAccent.withOpacity(.16),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: kIrisAccent.withOpacity(.7))),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const IrisGlyph(G.image, size: 16, color: kIrisAccent),
+                const SizedBox(width: 6),
+                const Text('إنشاء صورة',
+                    style: TextStyle(color: kIrisAccent, fontSize: 12, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 8),
+                for (var i = 0; i < _imgCap; i++)
+                  Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: i < _imgLeft ? kIrisAccent : Colors.transparent,
+                          border: Border.all(color: kIrisAccent.withOpacity(.7)))),
+                const SizedBox(width: 6),
+                Text('$_imgLeft/$_imgCap',
+                    style: const TextStyle(color: kIrisAccent, fontSize: 11.5, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 6),
+                const Icon(Icons.close, size: 14, color: kIrisAccent),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  Widget _imgLimitBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+        child: Container(
+          height: 50,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(25),
+              border: Border.all(color: Colors.white24)),
+          child: const Text('خلصت صور النهارده، ارجع بكرة',
+              style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+        ),
+      );
 
   Future<void> _createImage() async {
     final pc = TextEditingController();
@@ -1326,6 +1478,14 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     });
     _saveThread();
     _toBottom();
+    if (_imgLeft <= 0) {
+      setState(() {
+        _phase = '';
+        _msgs.add(_Msg('خلصت صور النهارده، ارجع بكرة.', false));
+      });
+      _saveThread();
+      return;
+    }
     final r = await generateImage(prompt);
     String? path;
     if (r.bytes != null) {
@@ -1335,6 +1495,9 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
         await f.writeAsBytes(r.bytes!);
         path = f.path;
       } catch (_) {}
+      await _setImgUsed(_imgUsed + 1);
+    } else if ((r.error ?? '').contains('الحد اليومي') || (r.error ?? '').contains('الصور خلصت')) {
+      await _setImgUsed(_imgCap);
     }
     if (!mounted) return;
     setState(() {
@@ -1631,6 +1794,27 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                     overflow: TextOverflow.ellipsis,
                     style:
                         const TextStyle(color: Colors.white60, fontSize: 12.5)),
+              ),
+            if (m.attachName != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(.2), borderRadius: BorderRadius.circular(10)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (m.attachPath != null && File(m.attachPath!).existsSync())
+                    ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image.file(File(m.attachPath!), width: 44, height: 44, fit: BoxFit.cover))
+                  else
+                    const IrisGlyph(G.file, size: 24),
+                  const SizedBox(width: 8),
+                  Flexible(
+                      child: Text(m.attachName!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                ]),
               ),
             if (m.img != null) _imgView(m),
             if (!m.me && m.img == null)
@@ -2172,6 +2356,8 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     return Column(mainAxisSize: MainAxisSize.min, children: [
       if (_replyTo != null) _replyBar(),
       if (_deep) _deepPill(),
+      if (_imgMode) _imagePill(),
+      if (_att != null) _attachChip(),
       if (!_liveOn)
         SuggestionStrip(
             chips: _chips,
@@ -2179,7 +2365,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
               _ctrl.text = t;
               _send();
             }),
-      _inputBarRow(),
+      (_imgMode && _imgLeft <= 0) ? _imgLimitBar() : _inputBarRow(),
     ]);
   }
 
@@ -2296,19 +2482,33 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
                 child: Row(children: [
-                  GestureDetector(
-                      onTap: () => _scaffoldKey.currentState?.openDrawer(),
-                      child: const Icon(Icons.menu, color: Colors.white70)),
+                  StaggerIn(
+                    index: 0,
+                    fromTop: true,
+                    stepMs: 90,
+                    child: GestureDetector(
+                        onTap: () => _scaffoldKey.currentState?.openDrawer(),
+                        child: const Icon(Icons.menu, color: Colors.white70)),
+                  ),
                   const SizedBox(width: 10),
-                  const Text('IRIS',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 3)),
+                  const StaggerIn(
+                    index: 1,
+                    fromTop: true,
+                    stepMs: 90,
+                    child: Text('IRIS',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 3)),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Center(
+                    child: StaggerIn(
+                      index: 2,
+                      fromTop: true,
+                      stepMs: 90,
+                      child: Center(
                       child: _liveOn
                           ? Row(mainAxisSize: MainAxisSize.min, children: const [
                               Icon(Icons.circle, color: _live, size: 10),
@@ -2319,10 +2519,15 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                                       fontWeight: FontWeight.w800))
                             ])
                           : _modeBar(),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  AccountAvatar(size: 34, name: widget.name),
+                  StaggerIn(
+                      index: 3,
+                      fromTop: true,
+                      stepMs: 90,
+                      child: AccountAvatar(size: 34, name: widget.name)),
                 ]),
               ),
               const Divider(color: Colors.white12),
