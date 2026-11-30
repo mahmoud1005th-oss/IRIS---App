@@ -317,6 +317,33 @@ class _ShapePainter extends CustomPainter {
         final t = Path()..moveTo(cx, 10)..lineTo(s.width - 20, s.height - 10)..lineTo(20, s.height - 10)..close();
         c.drawPath(t, p);
         break;
+      case 'gravity':
+        // كوكب في تحت، جسم فوق، وسهم القوة (الوزن) ناحية الكوكب
+        c.save();
+        c.clipRect(Offset.zero & s);
+        final pr = s.width * 0.9;
+        c.drawCircle(Offset(cx, s.height - 16 + pr), pr, _chalk(2.4));
+        c.restore();
+        final obj = Rect.fromCenter(center: Offset(cx, s.height * 0.22), width: 26, height: 26);
+        c.drawRect(obj, p);
+        final fy0 = obj.bottom + 4, fy1 = s.height - 24;
+        final fp = Paint()..color = const Color(0xFFFF8A80)..strokeWidth = 3.2..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
+        c.drawLine(Offset(cx, fy0), Offset(cx, fy1), fp);
+        c.drawLine(Offset(cx, fy1), Offset(cx - 8, fy1 - 10), fp);
+        c.drawLine(Offset(cx, fy1), Offset(cx + 8, fy1 - 10), fp);
+        break;
+      case 'force':
+        // جسم على سطح وسهم قوة أفقي
+        final gy = s.height * 0.72;
+        c.drawLine(Offset(10, gy), Offset(s.width - 10, gy), _chalk(2.4));
+        final bx = Rect.fromLTWH(cx - 22, gy - 38, 44, 38);
+        c.drawRect(bx, p);
+        final ap = Paint()..color = const Color(0xFFFFE082)..strokeWidth = 3.2..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
+        final ay = gy - 19;
+        c.drawLine(Offset(bx.right + 2, ay), Offset(s.width - 14, ay), ap);
+        c.drawLine(Offset(s.width - 14, ay), Offset(s.width - 24, ay - 8), ap);
+        c.drawLine(Offset(s.width - 14, ay), Offset(s.width - 24, ay + 8), ap);
+        break;
       case 'atom':
         final o = _chalk(2);
         for (var i = 0; i < 3; i++) {
