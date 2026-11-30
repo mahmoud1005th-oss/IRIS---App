@@ -53,6 +53,10 @@ class StudentApi {
   Future<ApiResult> library(Map<String, dynamic> request) =>
       _post({'library': request}, tries: 1, timeoutSec: 75, needOk: true);
 
+  /// كتب الوزارة (نص مخزّن جوه السيرفر): {list:true} أو {subject, lesson}
+  Future<ApiResult> ministry(Map<String, dynamic> request) =>
+      _post({'ministry': request}, tries: 2, timeoutSec: 40, needOk: true);
+
   Future<ApiResult> extract(String mime, List<int> bytes,
       {String? pages, String? mode}) async {
     if (bytes.length > 14 * 1024 * 1024) {
