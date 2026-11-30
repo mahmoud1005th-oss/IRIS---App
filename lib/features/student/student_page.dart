@@ -44,6 +44,7 @@ class StudentPage extends StatefulWidget {
 class _StudentPageState extends State<StudentPage> {
   StudentController? _c;
   final _q = TextEditingController();
+  final _askC = TextEditingController();
 
   @override
   void initState() {
@@ -285,6 +286,14 @@ class _StudentPageState extends State<StudentPage> {
 
   Widget _home(BuildContext ctx, StudentController c) {
     return ListView(padding: const EdgeInsets.only(bottom: 20), children: [
+      if (c.greeting.isNotEmpty)
+        Padding(
+          key: const Key('stu_greeting'),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(c.greeting,
+              style: const TextStyle(
+                  color: Colors.white, fontSize: 14.5, height: 1.5)),
+        ),
       _cardBox(
           'مرحلتك ومستواك',
           [
@@ -913,6 +922,44 @@ class _StudentPageState extends State<StudentPage> {
                     key: const Key('stu_repeat'))),
           ]),
         ),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              key: const Key('stu_ask_field'),
+              controller: _askC,
+              style: const TextStyle(color: Colors.white),
+              textInputAction: TextInputAction.send,
+              onSubmitted: (v) {
+                _askC.clear();
+                c.ask(v);
+              },
+              decoration: InputDecoration(
+                hintText: 'اكتب للمدرّس: مش فاهم حاجة؟',
+                hintStyle: const TextStyle(color: Colors.white54),
+                isDense: true,
+                filled: true,
+                fillColor: const Color(0xFF26303A),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('stu_ask_send'),
+            icon: const Icon(Icons.send_rounded, color: Colors.white),
+            onPressed: c.busy != null
+                ? null
+                : () {
+                    final v = _askC.text;
+                    _askC.clear();
+                    c.ask(v);
+                  },
+          ),
+        ]),
+      ),
     ]);
   }
 
