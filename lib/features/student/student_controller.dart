@@ -58,6 +58,43 @@ class StudentController extends ChangeNotifier {
       {this.userName = '', DateTime Function()? now})
       : now = now ?? DateTime.now {
     _restore();
+    _computeGreeting();
+  }
+
+  // ---------- ذاكرة المدرّس: تحية يومية + آخر درس + آخر نتيجة ----------
+  String greeting = '';
+  void _computeGreeting() {
+    try {
+      final n = now();
+      final last = DateTime.tryParse(prefs.getString('stu_visit') ?? '');
+      final lastLesson = prefs.getString('stu_last_lesson') ?? '';
+      final lastScore = prefs.getString('stu_last_score') ?? '';
+      final tail = StringBuffer();
+      if (lastLesson.isNotEmpty) tail.write(' آخر درس وقفنا عنده: $lastLesson.');
+      if (lastScore.isNotEmpty) tail.write(' وآخر نتيجة ليك: $lastScore.');
+      if (last == null) {
+        greeting = 'أهلاً بيك في وضع الطالب. اختار مرحلتك وابعتلي اللي عايز تذاكره، وأنا أشرحه لك على السبورة.';
+      } else if (n.difference(last).inHours >= 24) {
+        greeting = 'إزيك؟ عامل إيه النهارده؟ جاهز نذاكر؟$tail';
+      } else if (DateTime(n.year, n.month, n.day) == DateTime(last.year, last.month, last.day)) {
+        greeting = 'إيه ده، رجعت بدري النهارده! خير؟$tail';
+      } else {
+        greeting = 'أهلاً بيك تاني. يلا نكمّل.$tail';
+      }
+      prefs.setString('stu_visit', n.toIso8601String());
+    } catch (_) {}
+  }
+
+  void _remember(String key, String v) {
+    try {
+      prefs.setString(key, v);
+    } catch (_) {}
+  }
+
+  Future<void> ask(String q) {
+    final t = q.trim();
+    if (t.length < 2) return Future.value();
+    return _detour('ask', 'بفكر في سؤالك...', {'q': t});
   }
 
   static const kChunk = 7200;
@@ -369,6 +406,7 @@ class StudentController extends ChangeNotifier {
     final l = Lesson.fromJson(r.data!);
     if (l == null) return fail('الدرس رجع فاضي. جرّب تاني.');
     stack.clear();
+    _remember('stu_last_lesson', l.title.isEmpty ? toc!.parts[i].title : l.title);
     stack.add(Player(
         l.title.isEmpty ? toc!.parts[i].title : l.title, l.steps, l.check,
         sourceText: txt, partIndex: i, textOffset: offset));
@@ -456,6 +494,7 @@ class StudentController extends ChangeNotifier {
     final l = Lesson.fromJson(r.data!);
     if (l == null) return fail('الشرح رجع فاضي. جرّب تاني.');
     stack.clear();
+    _remember('stu_last_lesson', l.title.isEmpty ? q : l.title);
     stack.add(Player(l.title.isEmpty ? q : l.title, l.steps, l.check,
         general: true,
         sourceText: '$q\n${l.steps.map((s) => s.say).join(' ')}'));
@@ -581,7 +620,9 @@ class StudentController extends ChangeNotifier {
     stack.add(Player(
         task == 'repeat'
             ? 'مسألة تدريب'
-            : (task == 'simplify' ? 'شرح مبسّط' : 'شرح تاني'),
+            : (task == 'simplify'
+                ? 'شرح مبسّط'
+                : (task == 'ask' ? 'ردّ على سؤالك' : 'شرح تاني')),
         steps,
         const [],
         detour: true,
@@ -721,6 +762,8 @@ class StudentController extends ChangeNotifier {
     notesPerQ = nts;
     final right = m.where((e) => e).length;
     score = isMock ? (right * 100 / quiz.length).round() : right;
+    _remember('stu_last_score',
+        isMock ? 'امتحان تجريبي $score من 100' : 'اختبار قصير $right من ${quiz.length}');
     for (var i = 0; i < quiz.length; i++) {
       if (!m[i]) {
         wrong.add(WrongAnswer(
