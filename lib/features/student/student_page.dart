@@ -479,7 +479,7 @@ class _StudentPageState extends State<StudentPage> {
           Text(step.say, key: const Key('stu_say'), style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.5)),
           if (step.src != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('من النص: «${step.src}»', style: const TextStyle(color: Colors.white54, fontSize: 12.5, height: 1.4))),
           const SizedBox(height: 4),
-          Text('${p.idx + 1} / ${p.steps.length}', key: const Key('stu_counter'), style: const TextStyle(color: Colors.white38, fontSize: 12)),
+          Text('${p.idx + 1} / ${p.steps.length}', textDirection: TextDirection.ltr, key: const Key('stu_counter'), style: const TextStyle(color: Colors.white38, fontSize: 12)),
         ]),
       ),
       Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 10), child: _lessonControls(c, p, root)),
