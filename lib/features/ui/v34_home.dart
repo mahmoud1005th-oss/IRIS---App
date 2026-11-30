@@ -842,6 +842,10 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
   }
 
   Future<void> _deliver(_Msg m, {bool web = false}) async {
+    if (m.voiceSec == null && isImageRequest(m.text)) {
+      await _imageFromChat(m);
+      return;
+    }
     setState(() {
       _msgs.add(m);
       _refreshChips();
@@ -1303,6 +1307,40 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
       _phase = '';
       if (path != null) {
         _msgs.add(_Msg('صورة: $prompt', false, img: path, overlay: over));
+      } else {
+        _msgs.add(_Msg(kErrMark + (r.error ?? 'مقدرتش أحفظ الصورة على الموبايل.'), false));
+      }
+    });
+    _saveThread();
+    _toBottom();
+  }
+
+  // طلب صورة جه في الشات العادي: بنبعته لمولّد الصور المجاني من غير ما نسأل الموديل النصي.
+  Future<void> _imageFromChat(_Msg m) async {
+    var prompt = m.text.trim();
+    if (prompt.length > 300) prompt = prompt.substring(0, 300);
+    setState(() {
+      m.status = 2;
+      _msgs.add(m);
+      _phase = 'thinking';
+    });
+    _saveThread();
+    _toBottom();
+    final r = await generateImage(prompt);
+    String? path;
+    if (r.bytes != null) {
+      try {
+        final d = await getApplicationDocumentsDirectory();
+        final f = File('${d.path}/iris_img_${DateTime.now().millisecondsSinceEpoch}.jpg');
+        await f.writeAsBytes(r.bytes!);
+        path = f.path;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _phase = '';
+      if (path != null) {
+        _msgs.add(_Msg('صورة: $prompt', false, img: path));
       } else {
         _msgs.add(_Msg(kErrMark + (r.error ?? 'مقدرتش أحفظ الصورة على الموبايل.'), false));
       }
