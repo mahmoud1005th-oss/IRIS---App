@@ -601,7 +601,7 @@ class _StudentPageState extends State<StudentPage> {
         children: [
           if (c.librarySource != null)
             const Text(
-                'الفهرس مولّد من أول 7 آلاف حرف كحد أقصى من النص المحمّل، مش فهرس ناشر مؤكّد. لو العناوين مش مطابقة، ارفع صفحات الدرس مباشرة.',
+                'الفهرس مولّد من أول 7 آلاف حرف كحد أقصى من النص المحمّل، مش فهرس ناشر مؤكّد. شرح الفصول والاختبار من النسخة دي مقفولين لحد تحديد نص الفصل بدقة. ارفع صفحات الدرس مباشرة أو اسأل سؤال عام.',
                 style: TextStyle(
                     color: Colors.orangeAccent, fontSize: 12, height: 1.5)),
           Text(c.bookTitle,
@@ -707,7 +707,11 @@ class _StudentPageState extends State<StudentPage> {
                   color: Colors.white, fontSize: 16, height: 1.5)),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            _btn('ابدأ من الأول', () => c.startPart(0),
+            _btn(
+                c.librarySource != null
+                    ? 'شرح الفصل غير متاح بعد'
+                    : 'ابدأ من الأول',
+                () => c.startPart(0),
                 key: const Key('stu_start0'),
                 primary: true,
                 icon: Icons.play_arrow_rounded),
