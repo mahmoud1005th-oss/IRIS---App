@@ -229,8 +229,11 @@ class StudentController extends ChangeNotifier {
     String? bt, title, ready;
     final ef = <dynamic>[];
     final windows = <String>[];
-    for (var i = 0; i < t.length && windows.length < 5; i += 20000) {
-      windows.add(t.substring(i, (i + 20000).clamp(0, t.length)));
+    for (var i = 0;
+        i < t.length && windows.length < (library != null ? 1 : 5);
+        i += (library != null ? 7000 : 20000)) {
+      windows.add(t.substring(
+          i, (i + (library != null ? 7000 : 20000)).clamp(0, t.length)));
     }
     for (var w = 0; w < windows.length; w++) {
       final r = await api.board(_base('toc', windows[w]), tries: 3);
