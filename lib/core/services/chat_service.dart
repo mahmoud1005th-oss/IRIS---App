@@ -224,5 +224,9 @@ bool isImageRequest(String raw) {
       r'(اعمل|اعملي|اعملى|اعمللي|عملي|صمم|صمملي|صممي|ولد|هات|هاتلي|جيب|جيبلي|ادي|اديني|عايز|عاوز|عايزه|محتاج|ممكن|اصنع|انشئ|أنشئ|make|create|generate|show me|give me|i want|i need|can you|could you|draw|design|paint|render)');
   final draw = RegExp(r'(ارسم|ارسمي|ارسملي|رسملي|draw me|paint me|sketch)');
   if (draw.hasMatch(t)) return true;
-  return noun.hasMatch(t) && ask.hasMatch(t);
+  if (noun.hasMatch(t) && ask.hasMatch(t)) return true;
+  // صيغة "صورة لـ ..." من غير فعل واضح (مثلاً الإملاء الصوتي بيغلط في الفعل): اسم صورة + لـ + موضوع
+  final bare = RegExp(r'(^|\s)(صورة|صوره|رسمة|رسمه|لوحة|لوحه|image|picture|drawing)\s+(ل[\u0621-\u064A]+|of\s+\w+|for\s+\w+)');
+  final q = RegExp(r'(\?|؟|(^|\s)(مين|ليه|لماذا|فين|امتى|هل)(\s|$)|(^|\s)(ل(مين|ماذا|ايه|إيه|يه))(\s|$))');
+  return bare.hasMatch(t) && !q.hasMatch(t) && t.length <= 160;
 }
