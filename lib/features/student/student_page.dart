@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'student_api.dart';
 import 'student_library.dart';
+import 'student_excerpt.dart';
 import 'student_board.dart';
 import 'student_controller.dart';
 import 'student_models.dart';
@@ -600,8 +601,20 @@ class _StudentPageState extends State<StudentPage> {
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
         children: [
           if (c.librarySource != null)
+            _btn('اختار مقتطف فعلي للشرح', () async {
+              final r = await Navigator.push<Map<String, int>>(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => LibraryExcerptPage(text: c.bookText)));
+              if (r != null)
+                await c.startLibraryExcerpt(r['start']!, r['end']!);
+            },
+                key: const Key('library_excerpt'),
+                primary: true,
+                icon: Icons.find_in_page_outlined),
+          if (c.librarySource != null)
             const Text(
-                'الفهرس مولّد من أول 7 آلاف حرف كحد أقصى من النص المحمّل، مش فهرس ناشر مؤكّد. شرح الفصول والاختبار من النسخة دي مقفولين لحد تحديد نص الفصل بدقة. ارفع صفحات الدرس مباشرة أو اسأل سؤال عام.',
+                'الفهرس مولّد من أول 7 آلاف حرف كحد أقصى من النص المحمّل، مش فهرس ناشر مؤكّد. الاختيار التلقائي لنص الفصل مقفول. استخدم زر اختيار مقتطف فعلي وراجع نصه قبل الشرح، أو ارفع صفحات الدرس.',
                 style: TextStyle(
                     color: Colors.orangeAccent, fontSize: 12, height: 1.5)),
           Text(c.bookTitle,
@@ -729,6 +742,13 @@ class _StudentPageState extends State<StudentPage> {
     final items = boardAt(p.steps, p.idx);
     final root = c.stack.first;
     return Column(children: [
+      if (c.librarySource?['excerpt_start'] != null)
+        Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Text(
+                'المصدر: ${c.librarySource!['id']} • حروف ${c.librarySource!['excerpt_start']} إلى ${c.librarySource!['excerpt_end']} فقط',
+                style:
+                    const TextStyle(color: Colors.orangeAccent, fontSize: 11))),
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
         child: Row(children: [
@@ -751,7 +771,7 @@ class _StudentPageState extends State<StudentPage> {
                 p.general
                     ? 'شرح عام مش من كتاب'
                     : c.librarySource != null
-                        ? 'من النص المحمّل'
+                        ? 'مقتطف محدد، مش الفصل كله'
                         : 'من كتابك',
                 key: const Key('stu_badge'),
                 style: TextStyle(
