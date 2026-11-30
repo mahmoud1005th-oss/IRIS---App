@@ -210,7 +210,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   : TextDirection.ltr,
               style: const TextStyle(height: 1.5, fontSize: 13))),
       const Text(
-          'النص ممكن يكون OCR وفيه أخطاء. اتأكد إن دي النسخة اللي تقصدها. الشرح هيكون من النص المحمّل بس، مش صفحات محمّلتهاش.',
+          'النص ممكن يكون OCR وفيه أخطاء. اتأكد إن دي النسخة اللي تقصدها. النسخة الحالية بتعمل فهرس مبدئي بس. شرح فصولها مقفول لحد تحديد نص الفصل بدقة؛ ارفع صفحات الدرس أو اسأل سؤال عام.',
           style: TextStyle(color: Colors.white70, height: 1.5)),
       if (x['source'] == 'gutenberg')
         const Text(
@@ -224,7 +224,7 @@ class _LibraryPageState extends State<LibraryPage> {
       FilledButton(
           key: const Key('library_confirm'),
           onPressed: busy == null ? () => Navigator.pop(context, x) : null,
-          child: const Text('دي النسخة المطلوبة، اشرح النص المحمّل')),
+          child: const Text('دي النسخة المطلوبة، اعمل فهرس مبدئي')),
       TextButton(
           onPressed: busy == null ? () => setState(() => book = null) : null,
           child: const Text('مش النسخة المطلوبة، ارجع للنتايج')),
