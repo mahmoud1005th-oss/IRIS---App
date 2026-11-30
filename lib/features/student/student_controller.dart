@@ -378,6 +378,62 @@ class StudentController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> startLibraryExcerpt(int start, int end) async {
+    if (librarySource == null ||
+        start < 0 ||
+        end > bookText.length ||
+        end <= start ||
+        end - start > 3000) return fail('حدود المقتطف مش صحيحة.');
+    final txt = bookText.substring(start, end);
+    if (txt.length < 300) return fail('المقتطف قصير. اختار جزء فيه شرح فعلي.');
+    error = null;
+    _busy('بشرح المقتطف المحدد بس...');
+    final r = await api.board(
+        _base('lesson', txt, extra: {
+          'style':
+              'التزم بالمقتطف فقط، لا تدّعي شرح الفصل كله. ممنوع توقع الامتحان أو أهميته أو شيوع سؤال فيه. لو فيه خطأ OCR أو تناقض في الحساب وضحه ولا تكرره كحقيقة. كل مثال إضافي لازم يتسمى مثال توضيحي من عندك مش من الكتاب.'
+        }),
+        tries: 2);
+    if (!r.ok) return fail(r.error ?? 'مقدرتش أشرح المقتطف.');
+    final l = Lesson.fromJson(r.data!);
+    if (l == null) return fail('رجع شرح فاضي.');
+    final output = l.steps
+        .map((x) => x.say + ' ' + x.ops.map((o) => o.t).join(' '))
+        .join(' ');
+    if (RegExp(r'امتحان|متوقع|exam|frequently tested', caseSensitive: false)
+        .hasMatch(output))
+      return fail(
+          'الشرح رجع بادعاء عن الامتحان مش مثبت في المقتطف، فمش هعرضه. جرّب تاني.');
+    final steps = [
+      for (final step in l.steps)
+        BoardStep(
+            step.id,
+            step.say,
+            step.ops.any((o) => [
+                      'write',
+                      'box',
+                      'math',
+                      'draw',
+                      'table',
+                      'split'
+                    ].contains(o.op))
+                ? step.ops
+                : [
+                    ...step.ops,
+                    BoardOp('write', {'t': step.say, 'at': 'mid'})
+                  ],
+            step.src)
+    ];
+    stack.clear();
+    stack.add(Player('مقتطف من ' + bookTitle, steps, l.check, sourceText: txt));
+    librarySource!['excerpt_start'] = start;
+    librarySource!['excerpt_end'] = end;
+    _resetBoardFlags();
+    busy = null;
+    stage = StuStage.lesson;
+    notifyListeners();
+  }
+
   Future<void> continuePart() async {
     final p = stack.isEmpty ? null : stack.first;
     if (p == null || p.partIndex == null) return;
