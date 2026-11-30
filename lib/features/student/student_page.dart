@@ -601,7 +601,7 @@ class _StudentPageState extends State<StudentPage> {
         children: [
           if (c.librarySource != null)
             const Text(
-                'الفهرس مولّد من أول 100 ألف حرف كحد أقصى من النص المحمّل، مش فهرس ناشر مؤكّد. لو العناوين مش مطابقة، ارفع صفحات الدرس مباشرة.',
+                'الفهرس مولّد من أول 7 آلاف حرف كحد أقصى من النص المحمّل، مش فهرس ناشر مؤكّد. لو العناوين مش مطابقة، ارفع صفحات الدرس مباشرة.',
                 style: TextStyle(
                     color: Colors.orangeAccent, fontSize: 12, height: 1.5)),
           Text(c.bookTitle,
@@ -743,7 +743,12 @@ class _StudentPageState extends State<StudentPage> {
                     ? const Color(0x33FFCC80)
                     : const Color(0x33A5D6A7),
                 borderRadius: BorderRadius.circular(8)),
-            child: Text(p.general ? 'شرح عام مش من كتاب' : 'من كتابك',
+            child: Text(
+                p.general
+                    ? 'شرح عام مش من كتاب'
+                    : c.librarySource != null
+                        ? 'من النص المحمّل'
+                        : 'من كتابك',
                 key: const Key('stu_badge'),
                 style: TextStyle(
                     color: p.general
