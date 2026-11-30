@@ -357,6 +357,9 @@ class StudentController extends ChangeNotifier {
 
   // ---------- الدروس ----------
   Future<void> startPart(int i, {int offset = 0}) async {
+    if (librarySource != null)
+      return fail(
+          'شرح فصول النسخة المحمّلة مقفول مؤقتاً: لسه مقدرتش أحدد نص الفصل بعيد عن الفهرس. ارفع صفحات الفصل مباشرة، أو ارجع واسأل سؤال عام من غير نسبته للكتاب.');
     if (!hasBook || i < 0 || i >= toc!.parts.length) return;
     error = null;
     _busy('بجهّز الدرس على السبورة...');
@@ -579,6 +582,9 @@ class StudentController extends ChangeNotifier {
   }
 
   Future<void> startMock() async {
+    if (librarySource != null)
+      return fail(
+          'اختبار الكتاب المحمّل مقفول لحد تحديد نص الفصول بدقة. ارفع صفحات الدرس مباشرة.');
     if (!hasBook || busy != null) return;
     error = null;
     _busy('بجهّز الامتحان التجريبي...');
