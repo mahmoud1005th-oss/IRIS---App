@@ -62,6 +62,102 @@ class StudentController extends ChangeNotifier {
   }
 
   // ---------- ذاكرة المدرّس: تحية يومية + آخر درس + آخر نتيجة ----------
+  // ---------- كتب الوزارة (الثالث الإعدادي، الترم الأول) ----------
+  Map<String, dynamic>? ministry; // {'subject': 'math', 'ids': [...]}
+  final Map<String, String> _minText = {};
+  bool get isMinistry => ministry != null;
+
+  Future<void> loadMinistry() async {
+    if (busy != null) return;
+    error = null;
+    _busy('بفتح كتب الوزارة...');
+    final r = await api.ministry({'list': true});
+    if (!r.ok) return fail(r.error ?? 'مقدرتش أفتح كتب الوزارة دلوقتي.');
+    final bks = r.data!['books'];
+    if (bks is! List || bks.isEmpty) return fail('مفيش كتب متاحة لسه.');
+    final b = mx(bks.first);
+    final ls = b['lessons'] is List ? b['lessons'] as List : const [];
+    final parts = <TocPart>[];
+    final ids = <String>[];
+    for (var i = 0; i < ls.length; i++) {
+      final l = mx(ls[i]);
+      final pg = l['pages'] is List ? l['pages'] as List : const [];
+      ids.add(sx(l['id']));
+      parts.add(TocPart(i + 1, 'lesson', 'الدرس ${sx(l['id'])}: ${sx(l['title'])}',
+          pg.length == 2 ? 'ص ${pg[0]}-${pg[1]}' : '', ''));
+    }
+    if (parts.isEmpty) return fail('الكتاب فاضي. جرّب تاني.');
+    bookTitle =
+        'كتاب ${sx(b['subject_ar'])} ${sx(b['stage_ar'])} - الترم ${sx(b['term'])} (كتاب الوزارة، نص مقروء آلياً)';
+    toc = Toc('textbook', bookTitle, parts, const [], '');
+    bookText = 'ministry';
+    librarySource = null;
+    ministry = {'subject': sx(b['subject']), 'ids': ids};
+    donePartsSet.clear();
+    wrong.clear();
+    stack.clear();
+    stage = StuStage.toc;
+    busy = null;
+    await _save();
+    notifyListeners();
+  }
+
+  Future<String?> _ministryLesson(int i) async {
+    final ids = (ministry!['ids'] as List).map((e) => '$e').toList();
+    if (i < 0 || i >= ids.length) return null;
+    final id = ids[i];
+    final c = _minText[id];
+    if (c != null) return c;
+    final r = await api.ministry({'subject': ministry!['subject'], 'lesson': id});
+    if (!r.ok) return null;
+    final t = sx(r.data!['text']);
+    if (t.isEmpty) return null;
+    _minText[id] = t;
+    return t;
+  }
+
+  bool _ministryHasMore(int i, int offset) {
+    final ids = (ministry!['ids'] as List).map((e) => '$e').toList();
+    final t = i >= 0 && i < ids.length ? _minText[ids[i]] : null;
+    return t != null && offset + kChunk < t.length;
+  }
+
+  Future<void> _startMinistryPart(int i, int offset) async {
+    error = null;
+    _busy('بجهّز الدرس على السبورة...');
+    final full = await _ministryLesson(i);
+    if (full == null) return fail('مقدرتش أجيب نص الدرس دلوقتي. جرّب تاني.');
+    final from = offset.clamp(0, full.length);
+    final txt = full.substring(from, (from + kChunk).clamp(0, full.length));
+    final r = await api.board(_base('lesson', txt, extra: {
+          'style':
+              'النص ده من كتاب الوزارة بقراءة آلية (OCR): الأسس والرموز ممكن تكون ضاعت أو اتغيرت. اشرح بأسلوبك وكلماتك، ماتنسخش الكتاب. لو معادلة أو حساب شكله ناقص أو متناقض نبّه بوضوح وماتأكدوش كحقيقة. أي مثال إضافي لازم يتسمى مثال توضيحي من عندك.'
+        }), tries: 3);
+    if (!r.ok) return fail(r.error ?? 'مقدرتش أجهّز الدرس.');
+    final l = Lesson.fromJson(r.data!);
+    if (l == null) return fail('الدرس رجع فاضي. جرّب تاني.');
+    stack.clear();
+    final title = l.title.isEmpty ? toc!.parts[i].title : l.title;
+    _remember('stu_last_lesson', title);
+    stack.add(Player(title, l.steps, l.check,
+        sourceText: txt, partIndex: i, textOffset: offset));
+    _resetBoardFlags();
+    busy = null;
+    stage = StuStage.lesson;
+    notifyListeners();
+  }
+
+  Future<String> _ministrySample() async {
+    final n = toc!.parts.length;
+    final pick = <int>{0, n ~/ 4, n ~/ 2, (3 * n) ~/ 4, n - 1}.toList()..sort();
+    final b = StringBuffer();
+    for (final i in pick) {
+      final t = await _ministryLesson(i);
+      if (t != null) b.writeln(t.substring(0, t.length.clamp(0, 1800)));
+    }
+    return b.toString();
+  }
+
   String greeting = '';
   void _computeGreeting() {
     try {
@@ -148,6 +244,7 @@ class StudentController extends ChangeNotifier {
           if (j['library'] is Map)
             librarySource = Map<String, dynamic>.from(j['library']);
           bookText = sx(j['text']);
+          if (j['ministry'] is Map) ministry = Map<String, dynamic>.from(j['ministry']);
           toc = Toc.fromJson(mx(j['toc']));
           for (final d in (j['done'] is List ? j['done'] as List : const [])) {
             donePartsSet.add(ix(d));
@@ -178,6 +275,7 @@ class StudentController extends ChangeNotifier {
               'title': bookTitle,
               'text': bookText,
               'library': librarySource,
+              'ministry': ministry,
               'toc': toc!.toJson(),
               'done': donePartsSet.toList(),
               'wrong': [for (final w in wrong) w.toJson()]
@@ -303,6 +401,7 @@ class StudentController extends ChangeNotifier {
     toc = Toc(parsed.bookType, parsed.title, nums, parsed.examFocus,
         parsed.readyPrompt);
     bookText = t;
+    ministry = null;
     bookTitle = library != null
         ? sx(library['title'])
         : (parsed.title.isEmpty ? 'كتابي' : parsed.title);
@@ -344,6 +443,7 @@ class StudentController extends ChangeNotifier {
     } else {
       toc = null;
       bookText = '';
+      ministry = null;
       firstImage = null;
       prefs.remove('stu_book');
       stage = StuStage.home;
@@ -387,6 +487,7 @@ class StudentController extends ChangeNotifier {
   }
 
   bool partHasMore(int i, int offset) {
+    if (isMinistry) return _ministryHasMore(i, offset);
     final s = _partStart(i);
     final e = i + 1 < toc!.parts.length ? _partStart(i + 1) : bookText.length;
     return e > s && s + offset + kChunk < e;
@@ -394,6 +495,9 @@ class StudentController extends ChangeNotifier {
 
   // ---------- الدروس ----------
   Future<void> startPart(int i, {int offset = 0}) async {
+    if (isMinistry && hasBook && i >= 0 && i < toc!.parts.length) {
+      return _startMinistryPart(i, offset);
+    }
     if (librarySource != null)
       return fail(
           'شرح فصول النسخة المحمّلة مقفول مؤقتاً: لسه مقدرتش أحدد نص الفصل بعيد عن الفهرس. ارفع صفحات الفصل مباشرة، أو ارجع واسأل سؤال عام من غير نسبته للكتاب.');
@@ -687,12 +791,17 @@ class StudentController extends ChangeNotifier {
     _busy('بجهّز الامتحان التجريبي...');
     final sample = StringBuffer();
     final n = toc!.parts.length;
-    final per = (9000 / n).floor().clamp(300, 1800);
-    for (var i = 0; i < n && sample.length < 9000; i++) {
-      final s = _partStart(i);
-      sample
-          .writeln(bookText.substring(s, (s + per).clamp(0, bookText.length)));
+    if (isMinistry) {
+      sample.write(await _ministrySample());
+    } else {
+      final per = (9000 / n).floor().clamp(300, 1800);
+      for (var i = 0; i < n && sample.length < 9000; i++) {
+        final s = _partStart(i);
+        sample.writeln(
+            bookText.substring(s, (s + per).clamp(0, bookText.length)));
+      }
     }
+    if (sample.isEmpty) return fail('مقدرتش أجيب نص الكتاب للامتحان. جرّب تاني.');
     final r = await api
         .board(_base('mock', sample.toString(), extra: {'n': 10}), tries: 3);
     if (!r.ok) return fail(r.error ?? 'مقدرتش أجهّز الامتحان.');
