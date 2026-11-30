@@ -346,6 +346,8 @@ class _StudentPageState extends State<StudentPage> {
                   key: const Key('stu_library'),
                   primary: true,
                   icon: Icons.search),
+              _btn('كتب الوزارة (3 إعدادي)', c.loadMinistry,
+                  key: const Key('stu_ministry'), icon: Icons.menu_book_outlined),
               _btn('الصق نص', () => _pasteDialog(ctx, c),
                   key: const Key('stu_paste'), icon: Icons.content_paste),
               _btn('صور صفحات',
