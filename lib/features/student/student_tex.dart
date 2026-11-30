@@ -1,13 +1,82 @@
 // تحويل LaTeX بسيط لنص يتعرض على السبورة (من غير مكتبات خارجية).
-const _sup = {'0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', 'n': 'ⁿ', 'x': 'ˣ'};
-const _sub = {'0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋'};
+const _sup = {
+  '0': '⁰',
+  '1': '¹',
+  '2': '²',
+  '3': '³',
+  '4': '⁴',
+  '5': '⁵',
+  '6': '⁶',
+  '7': '⁷',
+  '8': '⁸',
+  '9': '⁹',
+  '+': '⁺',
+  '-': '⁻',
+  'n': 'ⁿ',
+  'x': 'ˣ'
+};
+const _sub = {
+  '0': '₀',
+  '1': '₁',
+  '2': '₂',
+  '3': '₃',
+  '4': '₄',
+  '5': '₅',
+  '6': '₆',
+  '7': '₇',
+  '8': '₈',
+  '9': '₉',
+  '+': '₊',
+  '-': '₋'
+};
 const _sym = {
-  r'\cdot': '·', r'\times': '×', r'\div': '÷', r'\pm': '±', r'\rightarrow': '→', r'\to': '→', r'\longrightarrow': '→',
-  r'\leftarrow': '←', r'\Rightarrow': '⇒', r'\leq': '≤', r'\le': '≤', r'\geq': '≥', r'\ge': '≥', r'\neq': '≠', r'\ne': '≠',
-  r'\approx': '≈', r'\infty': '∞', r'\pi': 'π', r'\Delta': 'Δ', r'\delta': 'δ', r'\alpha': 'α', r'\beta': 'β', r'\gamma': 'γ',
-  r'\theta': 'θ', r'\lambda': 'λ', r'\mu': 'μ', r'\omega': 'ω', r'\Omega': 'Ω', r'\sigma': 'σ', r'\rho': 'ρ', r'\phi': 'φ',
-  r'\int': '∫', r'\sum': 'Σ', r'\circ': '°', r'\degree': '°', r'\sqrt': '√', r'\rightleftharpoons': '⇌', r'\leftrightarrow': '↔',
-  r'\ldots': '…', r'\dots': '…', r'\%': '%', r'\,': ' ', r'\;': ' ', r'\!': '', r'\ ': ' ', r'\quad': '  ', r'\qquad': '  ',
+  r'\cdot': '·',
+  r'\times': '×',
+  r'\div': '÷',
+  r'\pm': '±',
+  r'\rightarrow': '→',
+  r'\to': '→',
+  r'\longrightarrow': '→',
+  r'\leftarrow': '←',
+  r'\Rightarrow': '⇒',
+  r'\leq': '≤',
+  r'\le': '≤',
+  r'\geq': '≥',
+  r'\ge': '≥',
+  r'\neq': '≠',
+  r'\ne': '≠',
+  r'\approx': '≈',
+  r'\infty': '∞',
+  r'\pi': 'π',
+  r'\Delta': 'Δ',
+  r'\delta': 'δ',
+  r'\alpha': 'α',
+  r'\beta': 'β',
+  r'\gamma': 'γ',
+  r'\theta': 'θ',
+  r'\lambda': 'λ',
+  r'\mu': 'μ',
+  r'\omega': 'ω',
+  r'\Omega': 'Ω',
+  r'\sigma': 'σ',
+  r'\rho': 'ρ',
+  r'\phi': 'φ',
+  r'\int': '∫',
+  r'\sum': 'Σ',
+  r'\circ': '°',
+  r'\degree': '°',
+  r'\sqrt': '√',
+  r'\rightleftharpoons': '⇌',
+  r'\leftrightarrow': '↔',
+  r'\ldots': '…',
+  r'\dots': '…',
+  r'\%': '%',
+  r'\,': ' ',
+  r'\;': ' ',
+  r'\!': '',
+  r'\ ': ' ',
+  r'\quad': '  ',
+  r'\qquad': '  ',
 };
 
 String _script(String s, Map<String, String> m) {
@@ -35,8 +104,14 @@ String _script(String s, Map<String, String> m) {
 }
 
 String texToText(String tex) {
-  var s = tex.replaceAll(RegExp(r'\$+'), '').replaceAll(r'\left', '').replaceAll(r'\right', '');
-  s = s.replaceAllMapped(RegExp(r'\\(?:text|mathrm|mathbf|mathit|textbf|operatorname)\s*\{([^{}]*)\}'), (m) => m.group(1)!);
+  var s = tex
+      .replaceAll(RegExp(r'\$+'), '')
+      .replaceAll(r'\left', '')
+      .replaceAll(r'\right', '');
+  s = s.replaceAllMapped(
+      RegExp(
+          r'\\(?:text|mathrm|mathbf|mathit|textbf|operatorname)\s*\{([^{}]*)\}'),
+      (m) => m.group(1)!);
   // \frac{a}{b}
   var guard = 0;
   while (guard++ < 30) {
@@ -70,6 +145,7 @@ String texToText(String tex) {
   for (final k in keys) {
     s = s.replaceAll(k, _sym[k]!);
   }
+  s = s.replaceAllMapped(RegExp(r'([²³])\^\{?[23]\}?'), (m) => m.group(1)!);
   // ^{..} / ^x  و _{..} / _x
   s = s.replaceAllMapped(RegExp(r'\^\{([^{}]*)\}|\^(\w)'), (m) {
     final v = m.group(1) ?? m.group(2)!;
@@ -81,6 +157,9 @@ String texToText(String tex) {
     final r = _script(v, _sub);
     return r.isNotEmpty ? r : '_($v)';
   });
-  s = s.replaceAll(RegExp(r'\\[a-zA-Z]+'), '').replaceAll('{', '').replaceAll('}', '');
+  s = s
+      .replaceAll(RegExp(r'\\[a-zA-Z]+'), '')
+      .replaceAll('{', '')
+      .replaceAll('}', '');
   return s.replaceAll(RegExp(r'[ \t]+'), ' ').trim();
 }
