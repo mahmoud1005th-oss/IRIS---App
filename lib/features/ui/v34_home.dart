@@ -963,7 +963,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
       final m = _newUserMsg(t);
       m.attachName = att['name'] as String;
       if (att['img'] == true) m.attachPath = att['path'] as String;
-      m.ctx = 'المستخدم أرفق ملف "${att['name']}". ده نصه (استخراج آلي، ممكن فيه أخطاء ومش شايف الصورة نفسها):\n"""\n${att['text']}\n"""\nطلبه: $t';
+      m.ctx = 'المستخدم أرفق ملف "${att['name']}". ده اللي اتقرا منه آلياً (وصف أو نص مستخرج، ممكن فيه أخطاء، ومتدّعيش إنك شفت أكتر منه):\n"""\n${att['text']}\n"""\nطلبه: $t';
       setState(() => _att = null);
       _deliver(m, web: false, noImageIntent: true);
       return;
@@ -1269,8 +1269,24 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
         text = utf8.decode(bytes, allowMalformed: true);
       } else {
         final mime = isPdf ? 'application/pdf' : (ext == 'jpg' ? 'image/jpeg' : 'image/${ext == 'jpeg' ? 'jpeg' : ext}');
-        final r = await StudentApi().extract(mime, bytes);
-        if (r.ok) text = '${r.data!['text'] ?? ''}';
+        if (isPdf) {
+          final r = await StudentApi().extract(mime, bytes);
+          if (r.ok) text = '${r.data!['text'] ?? ''}';
+        } else {
+          final api = StudentApi();
+          final res = await Future.wait([
+            api.extract(mime, bytes, mode: 'describe'),
+            api.extract(mime, bytes),
+          ]);
+          final d = res[0].ok ? '${res[0].data!['text'] ?? ''}'.trim() : '';
+          var o = res[1].ok ? '${res[1].data!['text'] ?? ''}'.trim() : '';
+          if (RegExp(r'^(\[\[صفحة \d+\]\]\s*)?\[غير مقروء\]$').hasMatch(o)) o = '';
+          final parts = <String>[];
+          if (d.isNotEmpty) parts.add('[وصف آلي للصورة]\n$d');
+          if (o.isNotEmpty) parts.add('[النص المكتوب في الصورة حرفياً]\n$o');
+          if (parts.isNotEmpty) text = parts.join('\n\n');
+          att['desc'] = d.isNotEmpty;
+        }
       }
       if (!mounted || !identical(_att, att)) return;
       setState(() {
