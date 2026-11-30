@@ -26,6 +26,7 @@ import 'batch3_preview.dart' show reelCard;
 import 'batch3b_preview.dart' show PayFrame;
 import 'flows_preview.dart' show PhoneWatchPreview;
 import 'live_view.dart';
+import '../student/student_page.dart';
 
 const Color _bg = Color(0xFF05080C);
 const Color _card = Color(0xFF111A24);
@@ -1213,8 +1214,8 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
               }),
               row(Icons.school_outlined, 'وضع الطالب', 'شرح منظم بوحدات وأسئلة', () {
                 Navigator.pop(c);
-                _soon(context, 'وضع الطالب');
-              }, soon: true),
+                Navigator.push(context, MaterialPageRoute(builder: (_) => StudentPage(name: _name)));
+              }),
               row(Icons.draw_outlined, 'Canvas', 'مساحة كتابة وتعديل', () {
                 Navigator.pop(c);
                 _soon(context, 'Canvas');
@@ -1339,6 +1340,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     if (t == 'ريلز فيديو') page = const ReelsPage();
     if (t.contains('Promo')) page = PromoPage(country: _country);
     if (t == 'تركيز الطاقة') page = const WatchFlowPage();
+    if (t == 'وضع الطالب') page = StudentPage(name: _name);
     if (page != null) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => page!));
     } else {
