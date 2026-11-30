@@ -19,7 +19,11 @@ class StudentApi {
   final String endpoint;
   final Future<Map<String, String>> Function() headers;
   final Future<void> Function(Duration) sleep;
-  StudentApi({http.Client? client, String? endpoint, Future<Map<String, String>> Function()? headers, Future<void> Function(Duration)? sleep})
+  StudentApi(
+      {http.Client? client,
+      String? endpoint,
+      Future<Map<String, String>> Function()? headers,
+      Future<void> Function(Duration)? sleep})
       : client = client ?? http.Client(),
         endpoint = endpoint ?? kChatEndpoint,
         headers = headers ?? _defaultHeaders,
@@ -40,41 +44,86 @@ class StudentApi {
   }
 
   /// مهمة سبورة: {task, text, ...}. بتعيد المحاولة على الزحمة (النماذج المجانية بتتحدد).
-  Future<ApiResult> board(Map<String, dynamic> board, {int tries = 3, int timeoutSec = 115}) async {
-    return _post({'board': board}, tries: tries, timeoutSec: timeoutSec, needOk: true);
+  Future<ApiResult> board(Map<String, dynamic> board,
+      {int tries = 3, int timeoutSec = 115}) async {
+    return _post({'board': board},
+        tries: tries, timeoutSec: timeoutSec, needOk: true);
   }
 
-  Future<ApiResult> extract(String mime, List<int> bytes, {String? pages}) async {
+  Future<ApiResult> library(Map<String, dynamic> request) =>
+      _post({'library': request}, tries: 1, timeoutSec: 75, needOk: true);
+
+  Future<ApiResult> extract(String mime, List<int> bytes,
+      {String? pages}) async {
     if (bytes.length > 14 * 1024 * 1024) {
-      return const ApiResult.fail('الملف كبير (أكتر من 14 ميجا). ابعت صفحات أقل أو صور.');
+      return const ApiResult.fail(
+          'الملف كبير (أكتر من 14 ميجا). ابعت صفحات أقل أو صور.');
     }
     return _post({
-      'extract': {'mime': mime, 'b64': base64Encode(bytes), if (pages != null) 'pages': pages}
+      'extract': {
+        'mime': mime,
+        'b64': base64Encode(bytes),
+        if (pages != null) 'pages': pages
+      }
     }, tries: 2, timeoutSec: 110, needOk: true);
   }
 
-  Future<ApiResult> _post(Map<String, dynamic> body, {required int tries, required int timeoutSec, required bool needOk}) async {
+  Future<ApiResult> _post(Map<String, dynamic> body,
+      {required int tries,
+      required int timeoutSec,
+      required bool needOk}) async {
     String last = 'مقدرتش أوصل للسيرفر دلوقتي، جرّب تاني.';
     if (endpoint.isEmpty) return const ApiResult.fail('مفيش اتصال بالسيرفر.');
     for (var i = 0; i < tries; i++) {
       var retry = false;
       try {
         var h = await headers();
-        var res = await client.post(Uri.parse(endpoint), headers: h, body: jsonEncode(body)).timeout(Duration(seconds: timeoutSec));
+        var res = await client
+            .post(Uri.parse(endpoint), headers: h, body: jsonEncode(body))
+            .timeout(Duration(seconds: timeoutSec));
         if (res.statusCode == 401 && h.containsKey('Authorization')) {
-          h = {'Content-Type': 'application/json', if (kAppToken.isNotEmpty) 'X-IRIS-Token': kAppToken};
-          res = await client.post(Uri.parse(endpoint), headers: h, body: jsonEncode(body)).timeout(Duration(seconds: timeoutSec));
+          h = {
+            'Content-Type': 'application/json',
+            if (kAppToken.isNotEmpty) 'X-IRIS-Token': kAppToken
+          };
+          res = await client
+              .post(Uri.parse(endpoint), headers: h, body: jsonEncode(body))
+              .timeout(Duration(seconds: timeoutSec));
         }
         Map<String, dynamic>? j;
         try {
           final d = jsonDecode(utf8.decode(res.bodyBytes));
           if (d is Map) j = d.map((k, v) => MapEntry('$k', v));
         } catch (_) {}
-        if (res.statusCode == 200 && j != null && (!needOk || j['ok'] == true)) return ApiResult.ok(j);
-        if (res.statusCode == 413) return ApiResult.fail(j?['message'] is String ? j!['message'] as String : 'الملف كبير.');
-        if (res.statusCode == 429 || res.statusCode >= 500 || (j != null && j['ok'] == false)) {
+        if (res.statusCode == 200 && j != null && (!needOk || j['ok'] == true))
+          return ApiResult.ok(j);
+        if (body.containsKey('library') && j != null) {
+          const errors = {
+            'rights_unverified':
+                'حقوق استخدام النسخة دي مش مؤكدة، مش هنحمّلها للشرح.',
+            'restricted_or_missing':
+                'النسخة مقفولة للاستعارة أو مش موجودة. متحمّلتش.',
+            'source_unavailable':
+                'مصدر الكتاب مش متاح دلوقتي. جرّب بعدين أو اختار نتيجة تانية.',
+            'no_text_layer':
+                'النسخة دي مفيهاش نص قابل للتحميل. ممكن ترفع الصفحات المسموح لك تستخدمها.',
+            'invalid_text':
+                'المصدر رجّع صفحة خطأ بدل نص الكتاب. مش هنستخدمها في الشرح.',
+            'text_too_large': 'نص المصدر كبير قوي للتحميل هنا.',
+          };
+          return ApiResult.fail(errors[j['error']] ??
+              'المصدر مش متاح دلوقتي. جرّب نتيجة تانية أو ارفع نسختك.');
+        }
+        if (res.statusCode == 413)
+          return ApiResult.fail(j?['message'] is String
+              ? j!['message'] as String
+              : 'الملف كبير.');
+        if (res.statusCode == 429 ||
+            res.statusCode >= 500 ||
+            (j != null && j['ok'] == false)) {
           retry = true;
-          last = 'السيرفر زحمة دلوقتي (النماذج المجانية بتتحدد). جرّب تاني بعد شوية.';
+          last =
+              'السيرفر زحمة دلوقتي (النماذج المجانية بتتحدد). جرّب تاني بعد شوية.';
         } else {
           return ApiResult.fail('حصلت مشكلة في الطلب (${res.statusCode}).');
         }
