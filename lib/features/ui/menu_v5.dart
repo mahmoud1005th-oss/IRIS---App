@@ -169,7 +169,7 @@ class MenuV5 extends StatelessWidget {
       _lbl('أوضاع إضافية'),
       _mrow(Icons.travel_explore, 'Deep Search', sub: 'بحث عميق ودقيق', dim: true, onTap: _t('Deep Search')),
       _mrow(Icons.dashboard_customize_outlined, 'Canvas', dim: true, onTap: _t('Canvas')),
-      _mrow(Icons.menu_book_outlined, 'وضع الطالب', dim: true, onTap: _t('وضع الطالب')),
+      _mrow(Icons.menu_book_outlined, 'وضع الطالب', sub: 'اشرح لي كتابي أو سؤال', onTap: _t('وضع الطالب')),
       _mrow(Icons.school_outlined, 'التعليم الموجّه', dim: true, onTap: _t('التعليم الموجّه')),
       const SizedBox(height: 8),
       const UsageCap(),
