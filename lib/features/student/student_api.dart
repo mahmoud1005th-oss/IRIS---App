@@ -54,7 +54,7 @@ class StudentApi {
       _post({'library': request}, tries: 1, timeoutSec: 75, needOk: true);
 
   Future<ApiResult> extract(String mime, List<int> bytes,
-      {String? pages}) async {
+      {String? pages, String? mode}) async {
     if (bytes.length > 14 * 1024 * 1024) {
       return const ApiResult.fail(
           'الملف كبير (أكتر من 14 ميجا). ابعت صفحات أقل أو صور.');
@@ -63,7 +63,8 @@ class StudentApi {
       'extract': {
         'mime': mime,
         'b64': base64Encode(bytes),
-        if (pages != null) 'pages': pages
+        if (pages != null) 'pages': pages,
+        if (mode != null) 'mode': mode
       }
     }, tries: 2, timeoutSec: 110, needOk: true);
   }
