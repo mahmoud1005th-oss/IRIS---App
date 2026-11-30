@@ -208,3 +208,21 @@ Future<ImageResult> generateImage(String prompt) async {
     return const ImageResult.fail('مقدرتش أعمل الصورة دلوقتي، جرّب تاني بعد شوية.');
   }
 }
+
+/// بيحدد لو رسالة المستخدم طلب صورة/رسمة (مش سؤال عن الرسم ولا شرح).
+/// قاعدة محافظة: لازم فعل طلب + اسم صورة، أو فعل رسم + موضوع. الأسئلة "إزاي/how to" مستبعدة.
+bool isImageRequest(String raw) {
+  final t = raw.toLowerCase().replaceAll(RegExp(r'[\u064B-\u0652\u0640]'), '').trim();
+  if (t.length < 6 || t.length > 400) return false;
+  if (RegExp(r'(^|\s)(ازاي|إزاي|كيف|طريقة|ما هو|يعني ايه|يعني إيه|how (do|to|can)|what is|explain|اشرح)(\s|$)')
+      .hasMatch(t)) {
+    return false;
+  }
+  final noun = RegExp(
+      r'(صورة|صوره|صور|رسمة|رسمه|لوحة|لوحه|شعار|لوجو|خلفية|خلفيه|image|picture|photo|drawing|illustration|logo|wallpaper|artwork|portrait)');
+  final ask = RegExp(
+      r'(اعمل|اعملي|اعملى|اعمللي|عملي|صمم|صمملي|صممي|ولد|هات|هاتلي|جيب|جيبلي|ادي|اديني|عايز|عاوز|عايزه|محتاج|ممكن|اصنع|انشئ|أنشئ|make|create|generate|show me|give me|i want|i need|can you|could you|draw|design|paint|render)');
+  final draw = RegExp(r'(ارسم|ارسمي|ارسملي|رسملي|draw me|paint me|sketch)');
+  if (draw.hasMatch(t)) return true;
+  return noun.hasMatch(t) && ask.hasMatch(t);
+}
