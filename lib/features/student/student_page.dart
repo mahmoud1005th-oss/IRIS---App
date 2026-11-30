@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'student_api.dart';
+import 'student_library.dart';
 import 'student_board.dart';
 import 'student_controller.dart';
 import 'student_models.dart';
@@ -23,14 +24,18 @@ Future<List<PickedFile>> defaultPick(bool pdf) async {
     withData: true,
   );
   if (r == null) return [];
-  return [for (final f in r.files) if (f.bytes != null) PickedFile(f.name, f.bytes!)];
+  return [
+    for (final f in r.files)
+      if (f.bytes != null) PickedFile(f.name, f.bytes!)
+  ];
 }
 
 class StudentPage extends StatefulWidget {
   final String name;
   final StudentController? controller; // للاختبارات
   final PickFn pick;
-  const StudentPage({super.key, this.name = '', this.controller, this.pick = defaultPick});
+  const StudentPage(
+      {super.key, this.name = '', this.controller, this.pick = defaultPick});
   @override
   State<StudentPage> createState() => _StudentPageState();
 }
@@ -47,7 +52,8 @@ class _StudentPageState extends State<StudentPage> {
     } else {
       SharedPreferences.getInstance().then((p) {
         if (!mounted) return;
-        setState(() => _c = StudentController(StudentApi(), p, userName: widget.name));
+        setState(() =>
+            _c = StudentController(StudentApi(), p, userName: widget.name));
       });
     }
   }
@@ -69,7 +75,8 @@ class _StudentPageState extends State<StudentPage> {
         body: SafeArea(
           child: c == null
               ? const Center(child: CircularProgressIndicator())
-              : ListenableBuilder(listenable: c, builder: (ctx, _) => _body(ctx, c)),
+              : ListenableBuilder(
+                  listenable: c, builder: (ctx, _) => _body(ctx, c)),
         ),
       ),
     );
@@ -118,11 +125,14 @@ class _StudentPageState extends State<StudentPage> {
       child: Row(children: [
         IconButton(
           key: const Key('stu_back'),
-          icon: const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white70, size: 20),
+          icon: const Icon(Icons.arrow_forward_ios_rounded,
+              color: Colors.white70, size: 20),
           onPressed: () {
             if (home) {
               Navigator.maybePop(ctx);
-            } else if (c.stage == StuStage.lesson && c.stack.length > 1 && c.stack.last.detour) {
+            } else if (c.stage == StuStage.lesson &&
+                c.stack.length > 1 &&
+                c.stack.last.detour) {
               c.backFromDetour();
             } else if (c.stage == StuStage.lesson && c.hasBook) {
               c.openToc();
@@ -131,10 +141,19 @@ class _StudentPageState extends State<StudentPage> {
             }
           },
         ),
-        const Expanded(child: Text('وضع الطالب', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700))),
+        const Expanded(
+            child: Text('وضع الطالب',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700))),
         IconButton(
           key: const Key('stu_notes'),
-          icon: Badge(isLabelVisible: c.notes.isNotEmpty, label: Text('${c.notes.length}'), child: const Icon(Icons.sticky_note_2_outlined, color: Colors.white70)),
+          icon: Badge(
+              isLabelVisible: c.notes.isNotEmpty,
+              label: Text('${c.notes.length}'),
+              child: const Icon(Icons.sticky_note_2_outlined,
+                  color: Colors.white70)),
           onPressed: () => _notesSheet(ctx, c),
         ),
       ]),
@@ -148,8 +167,21 @@ class _StudentPageState extends State<StudentPage> {
       builder: (_) => Directionality(
         textDirection: TextDirection.rtl,
         child: c.notes.isEmpty
-            ? const Padding(padding: EdgeInsets.all(30), child: Text('مفيش ملاحظات محفوظة لسه.', style: TextStyle(color: Colors.white70)))
-            : ListView(padding: const EdgeInsets.all(16), children: [for (final n in c.notes) Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: kBoardBg, borderRadius: BorderRadius.circular(12)), child: Text(n, style: const TextStyle(color: kChalk, height: 1.5)))]),
+            ? const Padding(
+                padding: EdgeInsets.all(30),
+                child: Text('مفيش ملاحظات محفوظة لسه.',
+                    style: TextStyle(color: Colors.white70)))
+            : ListView(padding: const EdgeInsets.all(16), children: [
+                for (final n in c.notes)
+                  Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                          color: kBoardBg,
+                          borderRadius: BorderRadius.circular(12)),
+                      child: Text(n,
+                          style: const TextStyle(color: kChalk, height: 1.5)))
+              ]),
       ),
     );
   }
@@ -158,10 +190,18 @@ class _StudentPageState extends State<StudentPage> {
         width: double.infinity,
         margin: const EdgeInsets.all(10),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: const Color(0xFF3B1F1F), borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(
+            color: const Color(0xFF3B1F1F),
+            borderRadius: BorderRadius.circular(12)),
         child: Row(children: [
-          Expanded(child: Text(c.error!, key: const Key('stu_error'), style: const TextStyle(color: Color(0xFFFFB4AB), height: 1.4))),
-          IconButton(icon: const Icon(Icons.close, color: Colors.white70, size: 18), onPressed: c.clearError),
+          Expanded(
+              child: Text(c.error!,
+                  key: const Key('stu_error'),
+                  style:
+                      const TextStyle(color: Color(0xFFFFB4AB), height: 1.4))),
+          IconButton(
+              icon: const Icon(Icons.close, color: Colors.white70, size: 18),
+              onPressed: c.clearError),
         ]),
       );
 
@@ -171,45 +211,64 @@ class _StudentPageState extends State<StudentPage> {
           alignment: Alignment.center,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 22),
-            decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(
+                color: _card, borderRadius: BorderRadius.circular(16)),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const CircularProgressIndicator(color: _accent),
               const SizedBox(height: 14),
-              Text(m, key: const Key('stu_busy'), style: const TextStyle(color: Colors.white, fontSize: 16)),
+              Text(m,
+                  key: const Key('stu_busy'),
+                  style: const TextStyle(color: Colors.white, fontSize: 16)),
               const SizedBox(height: 4),
-              const Text('ممكن ياخد لحد دقيقة', style: TextStyle(color: Colors.white54, fontSize: 12)),
+              const Text('ممكن ياخد لحد دقيقة',
+                  style: TextStyle(color: Colors.white54, fontSize: 12)),
             ]),
           ),
         ),
       );
 
   // ---------------- الرئيسية ----------------
-  Widget _chips(List<String> opts, String cur, void Function(String) on) => Wrap(spacing: 8, runSpacing: 6, children: [
+  Widget _chips(List<String> opts, String cur, void Function(String) on) =>
+      Wrap(spacing: 8, runSpacing: 6, children: [
         for (final o in opts)
           ChoiceChip(
             label: Text(o),
             selected: o == cur,
             onSelected: (_) => on(o),
             selectedColor: _accent,
-            labelStyle: TextStyle(color: o == cur ? Colors.black : Colors.white70),
+            labelStyle:
+                TextStyle(color: o == cur ? Colors.black : Colors.white70),
             backgroundColor: const Color(0xFF1E2833),
           ),
       ]);
 
-  Widget _cardBox(String title, List<Widget> kids, {String? sub, Key? key}) => Container(
+  Widget _cardBox(String title, List<Widget> kids, {String? sub, Key? key}) =>
+      Container(
         key: key,
         margin: const EdgeInsets.fromLTRB(14, 6, 14, 6),
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(
+            color: _card, borderRadius: BorderRadius.circular(16)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
-          if (sub != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(sub, style: const TextStyle(color: Colors.white54, fontSize: 12.5, height: 1.4))),
+          Text(title,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700)),
+          if (sub != null)
+            Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(sub,
+                    style: const TextStyle(
+                        color: Colors.white54, fontSize: 12.5, height: 1.4))),
           const SizedBox(height: 10),
           ...kids,
         ]),
       );
 
-  Widget _btn(String t, VoidCallback? f, {Key? key, bool primary = false, IconData? icon}) => ElevatedButton.icon(
+  Widget _btn(String t, VoidCallback? f,
+          {Key? key, bool primary = false, IconData? icon}) =>
+      ElevatedButton.icon(
         key: key,
         onPressed: f,
         icon: icon == null ? const SizedBox.shrink() : Icon(icon, size: 18),
@@ -218,59 +277,118 @@ class _StudentPageState extends State<StudentPage> {
           backgroundColor: primary ? _accent : const Color(0xFF1E2833),
           foregroundColor: primary ? Colors.black : Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       );
 
   Widget _home(BuildContext ctx, StudentController c) {
     return ListView(padding: const EdgeInsets.only(bottom: 20), children: [
-      _cardBox('مرحلتك ومستواك', [
-        _chips(const ['ابتدائي', 'إعدادي', 'ثانوي', 'جامعي'], c.eduStage, (v) => c.setProfile(edu: v)),
-        const SizedBox(height: 8),
-        _chips(const ['ضعيف', 'متوسط', 'قوي'], c.level, (v) => c.setProfile(lvl: v)),
-      ], sub: 'الشرح بيتظبط على مرحلتك ومستواك في المادة'),
-      _cardBox('اسأل أي سؤال', [
-        TextField(
-          key: const Key('stu_topic'),
-          controller: _q,
-          style: const TextStyle(color: Colors.white),
-          minLines: 1,
-          maxLines: 3,
-          decoration: InputDecoration(hintText: 'مثلاً: اشرحلي الجاذبية وقوانين نيوتن', hintStyle: const TextStyle(color: Colors.white38), filled: true, fillColor: const Color(0xFF1E2833), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)),
-        ),
-        const SizedBox(height: 8),
-        _btn('اشرحلي على السبورة', () {
-          final t = _q.text;
-          FocusScope.of(ctx).unfocus();
-          c.startTopic(t);
-        }, key: const Key('stu_topic_go'), primary: true, icon: Icons.draw_outlined),
-      ], sub: 'من غير كتاب. ده شرح عام من معلومات IRIS، مش من كتاب معين، وممكن يغلط، راجعه مع مدرسك أو كتابك.'),
-      _cardBox('كتابي', [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          _btn('الصق نص', () => _pasteDialog(ctx, c), key: const Key('stu_paste'), icon: Icons.content_paste),
-          _btn('صور صفحات', () async => c.loadFromFiles(await widget.pick(false)), key: const Key('stu_photos'), icon: Icons.photo_library_outlined),
-          _btn('ملف PDF', () => _pdfDialog(ctx, c), key: const Key('stu_pdf'), icon: Icons.picture_as_pdf_outlined),
-        ]),
-        const SizedBox(height: 8),
-        const Text('البحث التلقائي عن الكتاب في المكتبات الرقمية لسه مش شغّال. دلوقتي لازم تبعت الصفحات أو الملف بنفسك.', key: Key('stu_nolib'), style: TextStyle(color: Color(0xFFFFCC80), fontSize: 12.5, height: 1.4)),
-        if (c.hasBook) ...[
-          const Divider(color: Colors.white12, height: 22),
-          Text('كتابك الحالي: ${c.bookTitle}', style: const TextStyle(color: Colors.white)),
-          Text('خلصت ${c.donePartsSet.length} من ${c.toc!.parts.length} دروس', style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            _btn('فهرس الكتاب', c.openToc, key: const Key('stu_open_toc'), primary: true, icon: Icons.list_alt),
-            _btn('امتحان تجريبي من 100', c.startMock, key: const Key('stu_mock'), icon: Icons.quiz_outlined),
-          ]),
-        ],
-      ], sub: 'ارفع كتابك وآيرس يطلّع الوحدات والدروس ويشرحها'),
-      _cardBox('امتحاني', [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          _btn(c.examAt == null ? 'امتحاني فاضل كام يوم؟' : 'غيّر الموعد', () => _examDialog(ctx, c), key: const Key('stu_exam'), icon: Icons.timer_outlined, primary: c.examAt == null),
-          if (c.examAt != null) _btn('خطة المذاكرة', c.buildPlan, key: const Key('stu_plan'), icon: Icons.checklist_rtl),
-          if (c.examAt != null) _btn('شيل العدّاد', c.clearExam, icon: Icons.close),
-        ]),
-      ], sub: 'هيظهر عدّاد تنازلي باسمك، وخطة بالأولويات'),
+      _cardBox(
+          'مرحلتك ومستواك',
+          [
+            _chips(const ['ابتدائي', 'إعدادي', 'ثانوي', 'جامعي'], c.eduStage,
+                (v) => c.setProfile(edu: v)),
+            const SizedBox(height: 8),
+            _chips(const ['ضعيف', 'متوسط', 'قوي'], c.level,
+                (v) => c.setProfile(lvl: v)),
+          ],
+          sub: 'الشرح بيتظبط على مرحلتك ومستواك في المادة'),
+      _cardBox(
+          'اسأل أي سؤال',
+          [
+            TextField(
+              key: const Key('stu_topic'),
+              controller: _q,
+              style: const TextStyle(color: Colors.white),
+              minLines: 1,
+              maxLines: 3,
+              decoration: InputDecoration(
+                  hintText: 'مثلاً: اشرحلي الجاذبية وقوانين نيوتن',
+                  hintStyle: const TextStyle(color: Colors.white38),
+                  filled: true,
+                  fillColor: const Color(0xFF1E2833),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none)),
+            ),
+            const SizedBox(height: 8),
+            _btn('اشرحلي على السبورة', () {
+              final t = _q.text;
+              FocusScope.of(ctx).unfocus();
+              c.startTopic(t);
+            },
+                key: const Key('stu_topic_go'),
+                primary: true,
+                icon: Icons.draw_outlined),
+          ],
+          sub:
+              'من غير كتاب. ده شرح عام من معلومات IRIS، مش من كتاب معين، وممكن يغلط، راجعه مع مدرسك أو كتابك.'),
+      _cardBox(
+          'كتابي',
+          [
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _btn('ابحث عن كتاب', () async {
+                final b = await Navigator.push<Map<String, dynamic>>(ctx,
+                    MaterialPageRoute(builder: (_) => LibraryPage(api: c.api)));
+                if (b != null) await c.loadBookText('${b['text']}', library: b);
+              },
+                  key: const Key('stu_library'),
+                  primary: true,
+                  icon: Icons.search),
+              _btn('الصق نص', () => _pasteDialog(ctx, c),
+                  key: const Key('stu_paste'), icon: Icons.content_paste),
+              _btn('صور صفحات',
+                  () async => c.loadFromFiles(await widget.pick(false)),
+                  key: const Key('stu_photos'),
+                  icon: Icons.photo_library_outlined),
+              _btn('ملف PDF', () => _pdfDialog(ctx, c),
+                  key: const Key('stu_pdf'),
+                  icon: Icons.picture_as_pdf_outlined),
+            ]),
+            const SizedBox(height: 8),
+            const Text(
+                'ابحث في Gutenberg وOpen Library وInternet Archive. التحميل حسب إتاحة النص وحقوق استخدامه، مش كل الكتب متاحة.',
+                key: Key('stu_nolib'),
+                style: TextStyle(
+                    color: Color(0xFFFFCC80), fontSize: 12.5, height: 1.4)),
+            if (c.hasBook) ...[
+              const Divider(color: Colors.white12, height: 22),
+              Text('كتابك الحالي: ${c.bookTitle}',
+                  style: const TextStyle(color: Colors.white)),
+              Text(
+                  'خلصت ${c.donePartsSet.length} من ${c.toc!.parts.length} دروس',
+                  style:
+                      const TextStyle(color: Colors.white54, fontSize: 12.5)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                _btn('فهرس الكتاب', c.openToc,
+                    key: const Key('stu_open_toc'),
+                    primary: true,
+                    icon: Icons.list_alt),
+                _btn('امتحان تجريبي من 100', c.startMock,
+                    key: const Key('stu_mock'), icon: Icons.quiz_outlined),
+              ]),
+            ],
+          ],
+          sub: 'ارفع كتابك وآيرس يطلّع الوحدات والدروس ويشرحها'),
+      _cardBox(
+          'امتحاني',
+          [
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _btn(c.examAt == null ? 'امتحاني فاضل كام يوم؟' : 'غيّر الموعد',
+                  () => _examDialog(ctx, c),
+                  key: const Key('stu_exam'),
+                  icon: Icons.timer_outlined,
+                  primary: c.examAt == null),
+              if (c.examAt != null)
+                _btn('خطة المذاكرة', c.buildPlan,
+                    key: const Key('stu_plan'), icon: Icons.checklist_rtl),
+              if (c.examAt != null)
+                _btn('شيل العدّاد', c.clearExam, icon: Icons.close),
+            ]),
+          ],
+          sub: 'هيظهر عدّاد تنازلي باسمك، وخطة بالأولويات'),
       if (c.wrong.isNotEmpty)
         _cardBox('غلطاتي (${c.wrong.length})', [
           _btn('حلّل نقط ضعفي', () async {
@@ -290,15 +408,24 @@ class _StudentPageState extends State<StudentPage> {
           backgroundColor: _card,
           title: const Text('نقط ضعفك', style: TextStyle(color: Colors.white)),
           content: SingleChildScrollView(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              for (final w in c.weakPoints)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text('• ${sx(w['topic'])}: ${sx(w['why'])}\nالحل: ${sx(w['fix'])}', style: const TextStyle(color: Colors.white70, height: 1.5)),
-                ),
-            ]),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final w in c.weakPoints)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                          '• ${sx(w['topic'])}: ${sx(w['why'])}\nالحل: ${sx(w['fix'])}',
+                          style: const TextStyle(
+                              color: Colors.white70, height: 1.5)),
+                    ),
+                ]),
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))
+          ],
         ),
       ),
     );
@@ -312,9 +439,25 @@ class _StudentPageState extends State<StudentPage> {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           backgroundColor: _card,
-          title: const Text('الصق نص الكتاب', style: TextStyle(color: Colors.white)),
-          content: TextField(key: const Key('stu_paste_field'), controller: t, maxLines: 8, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'الصق هنا...', hintStyle: TextStyle(color: Colors.white38))),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')), TextButton(key: const Key('stu_paste_ok'), onPressed: () => Navigator.pop(ctx, t.text), child: const Text('ابدأ'))],
+          title: const Text('الصق نص الكتاب',
+              style: TextStyle(color: Colors.white)),
+          content: TextField(
+              key: const Key('stu_paste_field'),
+              controller: t,
+              maxLines: 8,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                  hintText: 'الصق هنا...',
+                  hintStyle: TextStyle(color: Colors.white38))),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
+            TextButton(
+                key: const Key('stu_paste_ok'),
+                onPressed: () => Navigator.pop(ctx, t.text),
+                child: const Text('ابدأ'))
+          ],
         ),
       ),
     );
@@ -322,7 +465,8 @@ class _StudentPageState extends State<StudentPage> {
   }
 
   Future<void> _pdfDialog(BuildContext ctx, StudentController c) async {
-    final from = TextEditingController(text: '1'), to = TextEditingController(text: '12');
+    final from = TextEditingController(text: '1'),
+        to = TextEditingController(text: '12');
     final ok = await showDialog<bool>(
       context: ctx,
       builder: (_) => Directionality(
@@ -331,20 +475,42 @@ class _StudentPageState extends State<StudentPage> {
           backgroundColor: _card,
           title: const Text('ملف PDF', style: TextStyle(color: Colors.white)),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('هقرا الصفحات دي بس (حد أقصى حوالي 20 صفحة في المرة، والملف لحد 14 ميجا). الرفع بيستهلك إنترنت بحجم الملف.', style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4)),
+            const Text(
+                'هقرا الصفحات دي بس (حد أقصى حوالي 20 صفحة في المرة، والملف لحد 14 ميجا). الرفع بيستهلك إنترنت بحجم الملف.',
+                style: TextStyle(
+                    color: Colors.white70, fontSize: 13, height: 1.4)),
             const SizedBox(height: 10),
             Row(children: [
-              Expanded(child: TextField(controller: from, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'من صفحة'))),
+              Expanded(
+                  child: TextField(
+                      controller: from,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(labelText: 'من صفحة'))),
               const SizedBox(width: 10),
-              Expanded(child: TextField(controller: to, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'لحد صفحة'))),
+              Expanded(
+                  child: TextField(
+                      controller: to,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(color: Colors.white),
+                      decoration:
+                          const InputDecoration(labelText: 'لحد صفحة'))),
             ]),
           ]),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')), TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('اختار الملف'))],
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('إلغاء')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('اختار الملف'))
+          ],
         ),
       ),
     );
     if (ok != true) return;
-    var a = int.tryParse(from.text.trim()) ?? 1, b = int.tryParse(to.text.trim()) ?? 12;
+    var a = int.tryParse(from.text.trim()) ?? 1,
+        b = int.tryParse(to.text.trim()) ?? 12;
     if (a < 1) a = 1;
     if (b < a) b = a;
     if (b - a > 19) b = a + 19;
@@ -360,9 +526,26 @@ class _StudentPageState extends State<StudentPage> {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           backgroundColor: _card,
-          title: const Text('امتحانك فاضل كام يوم؟', style: TextStyle(color: Colors.white)),
-          content: TextField(key: const Key('stu_days_field'), controller: t, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'عدد الأيام، مثلاً 14', hintStyle: TextStyle(color: Colors.white38))),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')), TextButton(key: const Key('stu_days_ok'), onPressed: () => Navigator.pop(ctx, int.tryParse(t.text.trim())), child: const Text('ابدأ العدّاد'))],
+          title: const Text('امتحانك فاضل كام يوم؟',
+              style: TextStyle(color: Colors.white)),
+          content: TextField(
+              key: const Key('stu_days_field'),
+              controller: t,
+              keyboardType: TextInputType.number,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                  hintText: 'عدد الأيام، مثلاً 14',
+                  hintStyle: TextStyle(color: Colors.white38))),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
+            TextButton(
+                key: const Key('stu_days_ok'),
+                onPressed: () =>
+                    Navigator.pop(ctx, int.tryParse(t.text.trim())),
+                child: const Text('ابدأ العدّاد'))
+          ],
         ),
       ),
     );
@@ -375,19 +558,37 @@ class _StudentPageState extends State<StudentPage> {
   // ---------------- تأكيد الكتاب ----------------
   Widget _confirm(StudentController c) {
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('ده كتابك؟', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+      const Text('ده كتابك؟',
+          style: TextStyle(
+              color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
       const SizedBox(height: 6),
-      Text(c.bookTitle, key: const Key('stu_confirm_title'), style: const TextStyle(color: _gold, fontSize: 18)),
+      Text(c.bookTitle,
+          key: const Key('stu_confirm_title'),
+          style: const TextStyle(color: _gold, fontSize: 18)),
       const SizedBox(height: 10),
       if (c.firstImage != null)
-        ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(c.firstImage!, height: 260, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+        ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.memory(c.firstImage!,
+                height: 260,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink())),
       const SizedBox(height: 8),
-      const Text('دي أول صفحة بعتّها، مش غلاف مؤكد. اتأكد بنفسك من العنوان والطبعة والترم قبل ما نكمل، لأن آيرس مش بيقدر يتأكد من الطبعة.', style: TextStyle(color: Color(0xFFFFCC80), fontSize: 13, height: 1.5)),
+      Text(
+          c.librarySource != null
+              ? 'النسخة اتراجعت من مصدرها. الفهرس ده مولّد من النص المحمّل، وممكن يكون جزئي. راجع عناوينه قبل الشرح.'
+              : 'دي أول صفحة بعتّها، مش غلاف مؤكد. اتأكد بنفسك من العنوان والطبعة والترم قبل ما نكمل، لأن آيرس مش بيقدر يتأكد من الطبعة.',
+          style:
+              TextStyle(color: Color(0xFFFFCC80), fontSize: 13, height: 1.5)),
       const SizedBox(height: 14),
       Row(children: [
-        Expanded(child: _btn('أيوه ده هو', () => c.confirmBook(true), key: const Key('stu_confirm_yes'), primary: true)),
+        Expanded(
+            child: _btn('أيوه ده هو', () => c.confirmBook(true),
+                key: const Key('stu_confirm_yes'), primary: true)),
         const SizedBox(width: 10),
-        Expanded(child: _btn('لا، مش هو', () => c.confirmBook(false), key: const Key('stu_confirm_no'))),
+        Expanded(
+            child: _btn('لا، مش هو', () => c.confirmBook(false),
+                key: const Key('stu_confirm_no'))),
       ]),
     ]);
   }
@@ -395,59 +596,125 @@ class _StudentPageState extends State<StudentPage> {
   // ---------------- الفهرس ----------------
   Widget _toc(StudentController c) {
     final t = c.toc!;
-    return ListView(padding: const EdgeInsets.fromLTRB(14, 4, 14, 20), children: [
-      Text(c.bookTitle, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 4),
-      Text('${t.parts.length} جزء (من الصفحات اللي بعتّها بس)', style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
-      const SizedBox(height: 10),
-      Container(
-        decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
-        child: Column(children: [
+    return ListView(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+        children: [
+          if (c.librarySource != null)
+            const Text(
+                'الفهرس مولّد من أول 100 ألف حرف كحد أقصى من النص المحمّل، مش فهرس ناشر مؤكّد. لو العناوين مش مطابقة، ارفع صفحات الدرس مباشرة.',
+                style: TextStyle(
+                    color: Colors.orangeAccent, fontSize: 12, height: 1.5)),
+          Text(c.bookTitle,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text('${t.parts.length} جزء (من الصفحات اللي بعتّها بس)',
+              style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
+          const SizedBox(height: 10),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: const BoxDecoration(color: Color(0xFF1E2833), borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
-            child: const Row(children: [
-              SizedBox(width: 28, child: Text('#', style: TextStyle(color: _accent))),
-              Expanded(flex: 3, child: Text('الدرس', style: TextStyle(color: _accent, fontWeight: FontWeight.w700))),
-              Expanded(flex: 4, child: Text('بيتكلم عن إيه', style: TextStyle(color: _accent, fontWeight: FontWeight.w700))),
-            ]),
-          ),
-          for (var i = 0; i < t.parts.length; i++)
-            InkWell(
-              key: Key('stu_part_$i'),
-              onTap: () => c.startPart(i),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                decoration: const BoxDecoration(border: Border(top: BorderSide(color: Colors.white10))),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(width: 28, child: c.donePartsSet.contains(i) ? const Icon(Icons.check_circle, color: Color(0xFFA5D6A7), size: 18) : Text('${t.parts[i].n}', style: const TextStyle(color: Colors.white54))),
+            decoration: BoxDecoration(
+                color: _card, borderRadius: BorderRadius.circular(14)),
+            child: Column(children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: const BoxDecoration(
+                    color: Color(0xFF1E2833),
+                    borderRadius:
+                        BorderRadius.vertical(top: Radius.circular(14))),
+                child: const Row(children: [
+                  SizedBox(
+                      width: 28,
+                      child: Text('#', style: TextStyle(color: _accent))),
                   Expanded(
-                    flex: 3,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(t.parts[i].title, style: const TextStyle(color: Colors.white, height: 1.35)),
-                      if (t.parts[i].pages.isNotEmpty) Text('ص ${t.parts[i].pages}', style: const TextStyle(color: Colors.white38, fontSize: 11.5)),
-                    ]),
-                  ),
-                  Expanded(flex: 4, child: Text(t.parts[i].summary, style: const TextStyle(color: Colors.white60, fontSize: 13, height: 1.4))),
+                      flex: 3,
+                      child: Text('الدرس',
+                          style: TextStyle(
+                              color: _accent, fontWeight: FontWeight.w700))),
+                  Expanded(
+                      flex: 4,
+                      child: Text('بيتكلم عن إيه',
+                          style: TextStyle(
+                              color: _accent, fontWeight: FontWeight.w700))),
                 ]),
               ),
-            ),
-        ]),
-      ),
-      if (t.examFocus.isNotEmpty) ...[
-        const SizedBox(height: 14),
-        const Text('نقط غالباً مهمة في الامتحان (من نص الكتاب)', style: TextStyle(color: _gold, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, children: [for (final e in t.examFocus) Chip(label: Text(e, style: const TextStyle(color: Colors.white70, fontSize: 12.5)), backgroundColor: const Color(0xFF1E2833))]),
-      ],
-      const SizedBox(height: 16),
-      Text(t.readyPrompt.isEmpty ? 'جاهز نبدأ؟' : t.readyPrompt, style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.5)),
-      const SizedBox(height: 10),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        _btn('ابدأ من الأول', () => c.startPart(0), key: const Key('stu_start0'), primary: true, icon: Icons.play_arrow_rounded),
-        _btn('امتحان تجريبي من 100', c.startMock, icon: Icons.quiz_outlined),
-      ]),
-    ]);
+              for (var i = 0; i < t.parts.length; i++)
+                InkWell(
+                  key: Key('stu_part_$i'),
+                  onTap: () => c.startPart(i),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 11),
+                    decoration: const BoxDecoration(
+                        border: Border(top: BorderSide(color: Colors.white10))),
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                              width: 28,
+                              child: c.donePartsSet.contains(i)
+                                  ? const Icon(Icons.check_circle,
+                                      color: Color(0xFFA5D6A7), size: 18)
+                                  : Text('${t.parts[i].n}',
+                                      style: const TextStyle(
+                                          color: Colors.white54))),
+                          Expanded(
+                            flex: 3,
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(t.parts[i].title,
+                                      style: const TextStyle(
+                                          color: Colors.white, height: 1.35)),
+                                  if (t.parts[i].pages.isNotEmpty)
+                                    Text('ص ${t.parts[i].pages}',
+                                        style: const TextStyle(
+                                            color: Colors.white38,
+                                            fontSize: 11.5)),
+                                ]),
+                          ),
+                          Expanded(
+                              flex: 4,
+                              child: Text(t.parts[i].summary,
+                                  style: const TextStyle(
+                                      color: Colors.white60,
+                                      fontSize: 13,
+                                      height: 1.4))),
+                        ]),
+                  ),
+                ),
+            ]),
+          ),
+          if (t.examFocus.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Text('نقط غالباً مهمة في الامتحان (من نص الكتاب)',
+                style: TextStyle(color: _gold, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final e in t.examFocus)
+                Chip(
+                    label: Text(e,
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 12.5)),
+                    backgroundColor: const Color(0xFF1E2833))
+            ]),
+          ],
+          const SizedBox(height: 16),
+          Text(t.readyPrompt.isEmpty ? 'جاهز نبدأ؟' : t.readyPrompt,
+              style: const TextStyle(
+                  color: Colors.white, fontSize: 16, height: 1.5)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _btn('ابدأ من الأول', () => c.startPart(0),
+                key: const Key('stu_start0'),
+                primary: true,
+                icon: Icons.play_arrow_rounded),
+            _btn('امتحان تجريبي من 100', c.startMock,
+                icon: Icons.quiz_outlined),
+          ]),
+        ]);
   }
 
   // ---------------- الدرس على السبورة ----------------
@@ -461,28 +728,66 @@ class _StudentPageState extends State<StudentPage> {
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
         child: Row(children: [
-          Expanded(child: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600))),
+          Expanded(
+              child: Text(p.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600))),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(color: p.general ? const Color(0x33FFCC80) : const Color(0x33A5D6A7), borderRadius: BorderRadius.circular(8)),
-            child: Text(p.general ? 'شرح عام مش من كتاب' : 'من كتابك', key: const Key('stu_badge'), style: TextStyle(color: p.general ? const Color(0xFFFFCC80) : const Color(0xFFA5D6A7), fontSize: 11.5)),
+            decoration: BoxDecoration(
+                color: p.general
+                    ? const Color(0x33FFCC80)
+                    : const Color(0x33A5D6A7),
+                borderRadius: BorderRadius.circular(8)),
+            child: Text(p.general ? 'شرح عام مش من كتاب' : 'من كتابك',
+                key: const Key('stu_badge'),
+                style: TextStyle(
+                    color: p.general
+                        ? const Color(0xFFFFCC80)
+                        : const Color(0xFFA5D6A7),
+                    fontSize: 11.5)),
           ),
         ]),
       ),
-      Expanded(flex: 5, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: BoardView(key: const Key('stu_board'), items: items, currentStepId: step.id))),
+      Expanded(
+          flex: 5,
+          child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: BoardView(
+                  key: const Key('stu_board'),
+                  items: items,
+                  currentStepId: step.id))),
       Container(
         width: double.infinity,
         margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(
+            color: _card, borderRadius: BorderRadius.circular(14)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(step.say, key: const Key('stu_say'), style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.5)),
-          if (step.src != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('من النص: «${step.src}»', style: const TextStyle(color: Colors.white54, fontSize: 12.5, height: 1.4))),
+          Text(step.say,
+              key: const Key('stu_say'),
+              style: const TextStyle(
+                  color: Colors.white, fontSize: 16, height: 1.5)),
+          if (step.src != null)
+            Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('من النص: «${step.src}»',
+                    style: const TextStyle(
+                        color: Colors.white54, fontSize: 12.5, height: 1.4))),
           const SizedBox(height: 4),
-          Text('${p.idx + 1} / ${p.steps.length}', textDirection: TextDirection.ltr, key: const Key('stu_counter'), style: const TextStyle(color: Colors.white38, fontSize: 12)),
+          Text('${p.idx + 1} / ${p.steps.length}',
+              textDirection: TextDirection.ltr,
+              key: const Key('stu_counter'),
+              style: const TextStyle(color: Colors.white38, fontSize: 12)),
         ]),
       ),
-      Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 10), child: _lessonControls(c, p, root)),
+      Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          child: _lessonControls(c, p, root)),
     ]);
   }
 
@@ -491,14 +796,23 @@ class _StudentPageState extends State<StudentPage> {
       return Container(
         key: const Key('stu_erase_panel'),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: const Color(0xFF26303A), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(
+            color: const Color(0xFF26303A),
+            borderRadius: BorderRadius.circular(14)),
         child: Column(children: [
-          const Text('الشرح اللي على السبورة خلص. أمسحها ولا عايز تكتب الملاحظات اللي عليها؟', style: TextStyle(color: Colors.white, height: 1.5)),
+          const Text(
+              'الشرح اللي على السبورة خلص. أمسحها ولا عايز تكتب الملاحظات اللي عليها؟',
+              style: TextStyle(color: Colors.white, height: 1.5)),
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: _btn('امسح', () => c.answerErase(keep: false), key: const Key('stu_erase_yes'), primary: true)),
+            Expanded(
+                child: _btn('امسح', () => c.answerErase(keep: false),
+                    key: const Key('stu_erase_yes'), primary: true)),
             const SizedBox(width: 8),
-            Expanded(child: _btn('استنى، هكتب ملاحظات', () => c.answerErase(keep: true), key: const Key('stu_erase_keep'))),
+            Expanded(
+                child: _btn(
+                    'استنى، هكتب ملاحظات', () => c.answerErase(keep: true),
+                    key: const Key('stu_erase_keep'))),
           ]),
         ]),
       );
@@ -507,14 +821,22 @@ class _StudentPageState extends State<StudentPage> {
       return Container(
         key: const Key('stu_keep_panel'),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: const Color(0xFF26303A), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(
+            color: const Color(0xFF26303A),
+            borderRadius: BorderRadius.circular(14)),
         child: Column(children: [
-          const Text('تمام، خد راحتك وأنا معاك هنا. قولي لما تخلّص.', style: TextStyle(color: Colors.white, height: 1.5)),
+          const Text('تمام، خد راحتك وأنا معاك هنا. قولي لما تخلّص.',
+              style: TextStyle(color: Colors.white, height: 1.5)),
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: _btn('خلصت، امسح', () => c.keepDone(), key: const Key('stu_keep_done'), primary: true)),
+            Expanded(
+                child: _btn('خلصت، امسح', () => c.keepDone(),
+                    key: const Key('stu_keep_done'), primary: true)),
             const SizedBox(width: 8),
-            Expanded(child: _btn('احفظها في ملاحظاتي وامسح', () => c.keepDone(saveNote: true), key: const Key('stu_keep_save'))),
+            Expanded(
+                child: _btn('احفظها في ملاحظاتي وامسح',
+                    () => c.keepDone(saveNote: true),
+                    key: const Key('stu_keep_save'))),
           ]),
         ]),
       );
@@ -522,43 +844,75 @@ class _StudentPageState extends State<StudentPage> {
     final end = p.atEnd;
     return Column(children: [
       Row(children: [
-        Expanded(child: _btn('السابق', p.idx > 0 ? c.prev : null, key: const Key('stu_prev'))),
+        Expanded(
+            child: _btn('السابق', p.idx > 0 ? c.prev : null,
+                key: const Key('stu_prev'))),
         const SizedBox(width: 8),
-        Expanded(flex: 2, child: end ? _endButton(c, p, root) : _btn('التالي', c.next, key: const Key('stu_next'), primary: true, icon: Icons.arrow_back_rounded)),
+        Expanded(
+            flex: 2,
+            child: end
+                ? _endButton(c, p, root)
+                : _btn('التالي', c.next,
+                    key: const Key('stu_next'),
+                    primary: true,
+                    icon: Icons.arrow_back_rounded)),
       ]),
-      if (end && !p.detour && root.partIndex != null && c.partHasMore(root.partIndex!, root.textOffset))
-        Padding(padding: const EdgeInsets.only(top: 6), child: SizedBox(width: double.infinity, child: _btn('كمّل الدرس (الجزء اللي بعده)', c.continuePart, key: const Key('stu_continue')))),
+      if (end &&
+          !p.detour &&
+          root.partIndex != null &&
+          c.partHasMore(root.partIndex!, root.textOffset))
+        Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: SizedBox(
+                width: double.infinity,
+                child: _btn('كمّل الدرس (الجزء اللي بعده)', c.continuePart,
+                    key: const Key('stu_continue')))),
       if (!p.detour)
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Row(children: [
-            Expanded(child: _btn('مفهمتش', c.reexplain, key: const Key('stu_reexplain'))),
+            Expanded(
+                child: _btn('مفهمتش', c.reexplain,
+                    key: const Key('stu_reexplain'))),
             const SizedBox(width: 6),
-            Expanded(child: _btn('بسّطها', c.simplify, key: const Key('stu_simplify'))),
+            Expanded(
+                child:
+                    _btn('بسّطها', c.simplify, key: const Key('stu_simplify'))),
             const SizedBox(width: 6),
-            Expanded(child: _btn('مسألة تانية', c.repeatProblem, key: const Key('stu_repeat'))),
+            Expanded(
+                child: _btn('مسألة تانية', c.repeatProblem,
+                    key: const Key('stu_repeat'))),
           ]),
         ),
     ]);
   }
 
   Widget _endButton(StudentController c, Player p, Player root) {
-    if (p.detour) return _btn('رجوع للدرس', c.backFromDetour, key: const Key('stu_back_lesson'), primary: true);
-    return _btn('اختبرني على الدرس', c.startQuiz, key: const Key('stu_quiz'), primary: true, icon: Icons.quiz_outlined);
+    if (p.detour)
+      return _btn('رجوع للدرس', c.backFromDetour,
+          key: const Key('stu_back_lesson'), primary: true);
+    return _btn('اختبرني على الدرس', c.startQuiz,
+        key: const Key('stu_quiz'), primary: true, icon: Icons.quiz_outlined);
   }
 
   // ---------------- الاختبار ----------------
   Widget _quiz(StudentController c) {
     return ListView(padding: const EdgeInsets.all(14), children: [
-      Text(c.isMock ? 'امتحان تجريبي (من 100)' : 'اختبار على الدرس', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+      Text(c.isMock ? 'امتحان تجريبي (من 100)' : 'اختبار على الدرس',
+          style: const TextStyle(
+              color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
       const SizedBox(height: 10),
       for (var i = 0; i < c.quiz.length; i++)
         Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${i + 1}. ${c.quiz[i].q}', style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.5)),
+          decoration: BoxDecoration(
+              color: _card, borderRadius: BorderRadius.circular(14)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${i + 1}. ${c.quiz[i].q}',
+                style: const TextStyle(
+                    color: Colors.white, fontSize: 16, height: 1.5)),
             const SizedBox(height: 8),
             if (c.quiz[i].isMcq)
               for (final o in c.quiz[i].options)
@@ -569,8 +923,17 @@ class _StudentPageState extends State<StudentPage> {
                     width: double.infinity,
                     margin: const EdgeInsets.only(bottom: 6),
                     padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: c.answers[i] == o ? const Color(0x449DB9CE) : const Color(0xFF1E2833), borderRadius: BorderRadius.circular(10), border: Border.all(color: c.answers[i] == o ? _accent : Colors.transparent)),
-                    child: Text(o, style: const TextStyle(color: Colors.white70)),
+                    decoration: BoxDecoration(
+                        color: c.answers[i] == o
+                            ? const Color(0x449DB9CE)
+                            : const Color(0xFF1E2833),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: c.answers[i] == o
+                                ? _accent
+                                : Colors.transparent)),
+                    child:
+                        Text(o, style: const TextStyle(color: Colors.white70)),
                   ),
                 )
             else
@@ -578,11 +941,21 @@ class _StudentPageState extends State<StudentPage> {
                 key: Key('stu_short_$i'),
                 onChanged: (v) => c.answers[i] = v,
                 style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(hintText: 'اكتب إجابتك', hintStyle: const TextStyle(color: Colors.white38), filled: true, fillColor: const Color(0xFF1E2833), border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none)),
+                decoration: InputDecoration(
+                    hintText: 'اكتب إجابتك',
+                    hintStyle: const TextStyle(color: Colors.white38),
+                    filled: true,
+                    fillColor: const Color(0xFF1E2833),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none)),
               ),
           ]),
         ),
-      _btn('صحّح', c.submitQuiz, key: const Key('stu_submit'), primary: true, icon: Icons.check_rounded),
+      _btn('صحّح', c.submitQuiz,
+          key: const Key('stu_submit'),
+          primary: true,
+          icon: Icons.check_rounded),
     ]);
   }
 
@@ -592,11 +965,22 @@ class _StudentPageState extends State<StudentPage> {
     return ListView(padding: const EdgeInsets.all(14), children: [
       Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(
+            color: _card, borderRadius: BorderRadius.circular(16)),
         child: Column(children: [
-          Text(c.isMock ? '${c.score} من 100' : '$right من ${c.quiz.length}', key: const Key('stu_score'), style: const TextStyle(color: _gold, fontSize: 34, fontWeight: FontWeight.w800)),
+          Text(c.isMock ? '${c.score} من 100' : '$right من ${c.quiz.length}',
+              key: const Key('stu_score'),
+              style: const TextStyle(
+                  color: _gold, fontSize: 34, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text(c.isMock ? 'ده تقدير على امتحان تجريبي من أسئلة اتولّدت من كتابك، مش ضمان للدرجة الحقيقية.' : (right == c.quiz.length ? 'ممتاز! فاهم الدرس.' : 'خلينا نصلّح الغلطات.'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, height: 1.4)),
+          Text(
+              c.isMock
+                  ? 'ده تقدير على امتحان تجريبي من أسئلة اتولّدت من كتابك، مش ضمان للدرجة الحقيقية.'
+                  : (right == c.quiz.length
+                      ? 'ممتاز! فاهم الدرس.'
+                      : 'خلينا نصلّح الغلطات.'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white60, height: 1.4)),
         ]),
       ),
       const SizedBox(height: 10),
@@ -604,18 +988,40 @@ class _StudentPageState extends State<StudentPage> {
         Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(12), border: Border(right: BorderSide(color: m.length > i && m[i] ? const Color(0xFFA5D6A7) : const Color(0xFFFF8A80), width: 4))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${i + 1}. ${c.quiz[i].q}', style: const TextStyle(color: Colors.white, height: 1.4)),
+          decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border(
+                  right: BorderSide(
+                      color: m.length > i && m[i]
+                          ? const Color(0xFFA5D6A7)
+                          : const Color(0xFFFF8A80),
+                      width: 4))),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${i + 1}. ${c.quiz[i].q}',
+                style: const TextStyle(color: Colors.white, height: 1.4)),
             if (!(m.length > i && m[i])) ...[
               const SizedBox(height: 4),
-              Text('إجابتك: ${(c.answers[i] ?? '').isEmpty ? '—' : c.answers[i]}', style: const TextStyle(color: Color(0xFFFFB4AB), fontSize: 13.5)),
-              Text('الصح: ${c.quiz[i].answer}', style: const TextStyle(color: Color(0xFFA5D6A7), fontSize: 13.5)),
-              if (c.notesPerQ.length > i && c.notesPerQ[i].isNotEmpty) Text(c.notesPerQ[i], style: const TextStyle(color: Colors.white60, fontSize: 13)),
+              Text(
+                  'إجابتك: ${(c.answers[i] ?? '').isEmpty ? '—' : c.answers[i]}',
+                  style: const TextStyle(
+                      color: Color(0xFFFFB4AB), fontSize: 13.5)),
+              Text('الصح: ${c.quiz[i].answer}',
+                  style: const TextStyle(
+                      color: Color(0xFFA5D6A7), fontSize: 13.5)),
+              if (c.notesPerQ.length > i && c.notesPerQ[i].isNotEmpty)
+                Text(c.notesPerQ[i],
+                    style:
+                        const TextStyle(color: Colors.white60, fontSize: 13)),
               const SizedBox(height: 6),
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: _btn('اشرحلي الغلطة', () => c.explainWrong(WrongAnswer(c.quiz[i].q, c.quiz[i].answer, c.answers[i] ?? '', c.quiz[i].topic)), key: Key('stu_explain_$i')),
+                child: _btn(
+                    'اشرحلي الغلطة',
+                    () => c.explainWrong(WrongAnswer(c.quiz[i].q,
+                        c.quiz[i].answer, c.answers[i] ?? '', c.quiz[i].topic)),
+                    key: Key('stu_explain_$i')),
               ),
             ],
           ]),
@@ -624,16 +1030,29 @@ class _StudentPageState extends State<StudentPage> {
         Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(12)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('نقط ضعفك', style: TextStyle(color: _gold, fontWeight: FontWeight.w700)),
-            for (final w in c.weakPoints) Text('• ${sx(w['topic'])}: ${sx(w['fix'])}', style: const TextStyle(color: Colors.white70, height: 1.5)),
+          decoration: BoxDecoration(
+              color: _card, borderRadius: BorderRadius.circular(12)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('نقط ضعفك',
+                style: TextStyle(color: _gold, fontWeight: FontWeight.w700)),
+            for (final w in c.weakPoints)
+              Text('• ${sx(w['topic'])}: ${sx(w['fix'])}',
+                  style: const TextStyle(color: Colors.white70, height: 1.5)),
           ]),
         ),
       Wrap(spacing: 8, runSpacing: 8, children: [
-        if (c.wrong.isNotEmpty) _btn('حلّل نقط ضعفي', c.loadWeak, key: const Key('stu_weak2'), icon: Icons.insights_outlined),
-        if (c.hasBook && !c.isMock && c.stack.isNotEmpty && c.stack.first.partIndex != null && c.stack.first.partIndex! + 1 < c.toc!.parts.length)
-          _btn('الدرس اللي بعده', () => c.startPart(c.stack.first.partIndex! + 1), key: const Key('stu_nextlesson'), primary: true),
+        if (c.wrong.isNotEmpty)
+          _btn('حلّل نقط ضعفي', c.loadWeak,
+              key: const Key('stu_weak2'), icon: Icons.insights_outlined),
+        if (c.hasBook &&
+            !c.isMock &&
+            c.stack.isNotEmpty &&
+            c.stack.first.partIndex != null &&
+            c.stack.first.partIndex! + 1 < c.toc!.parts.length)
+          _btn('الدرس اللي بعده',
+              () => c.startPart(c.stack.first.partIndex! + 1),
+              key: const Key('stu_nextlesson'), primary: true),
         if (c.hasBook) _btn('الفهرس', c.openToc, key: const Key('stu_toc2')),
         _btn('الرئيسية', c.goHome, key: const Key('stu_home2')),
       ]),
@@ -644,41 +1063,70 @@ class _StudentPageState extends State<StudentPage> {
   Widget _plan(StudentController c) {
     final p = c.plan;
     if (p == null) return const SizedBox.shrink();
-    Widget list(String title, Color col, List<Map<String, String>> l, {bool numbered = false}) => l.isEmpty
-        ? const SizedBox.shrink()
-        : Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: TextStyle(color: col, fontWeight: FontWeight.w700, fontSize: 16)),
-              const SizedBox(height: 6),
-              for (var i = 0; i < l.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('${numbered ? '${i + 1}. ' : '• '}${l[i]['topic'] ?? ''}${(l[i]['why'] ?? '').isEmpty ? '' : ' — ${l[i]['why']}'}', style: const TextStyle(color: Colors.white70, height: 1.45)),
-                ),
-            ]),
-          );
+    Widget list(String title, Color col, List<Map<String, String>> l,
+            {bool numbered = false}) =>
+        l.isEmpty
+            ? const SizedBox.shrink()
+            : Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                    color: _card, borderRadius: BorderRadius.circular(14)),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: TextStyle(
+                              color: col,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16)),
+                      const SizedBox(height: 6),
+                      for (var i = 0; i < l.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                              '${numbered ? '${i + 1}. ' : '• '}${l[i]['topic'] ?? ''}${(l[i]['why'] ?? '').isEmpty ? '' : ' — ${l[i]['why']}'}',
+                              style: const TextStyle(
+                                  color: Colors.white70, height: 1.45)),
+                        ),
+                    ]),
+              );
     return ListView(padding: const EdgeInsets.all(14), children: [
-      const Text('خطتك للامتحان', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+      const Text('خطتك للامتحان',
+          style: TextStyle(
+              color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
       const SizedBox(height: 4),
-      const Text('هدفنا أعلى درجة ممكنة. الخطة ترتيب مقترح مش ضمان للنتيجة.', style: TextStyle(color: Colors.white54, fontSize: 12.5)),
+      const Text('هدفنا أعلى درجة ممكنة. الخطة ترتيب مقترح مش ضمان للنتيجة.',
+          style: TextStyle(color: Colors.white54, fontSize: 12.5)),
       const SizedBox(height: 10),
       list('هنذاكر الأول', const Color(0xFFA5D6A7), p.doList, numbered: true),
       list('مش دلوقتي', const Color(0xFFFFCC80), p.skipList),
       if (p.days.isNotEmpty)
         Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('الأيام', style: TextStyle(color: _accent, fontWeight: FontWeight.w700, fontSize: 16)),
+          decoration: BoxDecoration(
+              color: _card, borderRadius: BorderRadius.circular(14)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('الأيام',
+                style: TextStyle(
+                    color: _accent, fontWeight: FontWeight.w700, fontSize: 16)),
             const SizedBox(height: 6),
-            for (final d in p.days.take(30)) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('يوم ${sx(d['day'])}: ${sx(d['focus'])}${d['review'] == true ? ' (مراجعة)' : ''}${ix(d['minutes']) > 0 ? ' · ${ix(d['minutes'])} د' : ''}', style: const TextStyle(color: Colors.white70, height: 1.4))),
+            for (final d in p.days.take(30))
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                      'يوم ${sx(d['day'])}: ${sx(d['focus'])}${d['review'] == true ? ' (مراجعة)' : ''}${ix(d['minutes']) > 0 ? ' · ${ix(d['minutes'])} د' : ''}',
+                      style:
+                          const TextStyle(color: Colors.white70, height: 1.4))),
           ]),
         ),
-      for (final t in p.tips) Padding(padding: const EdgeInsets.only(top: 6), child: Text('• $t', style: const TextStyle(color: Colors.white60, height: 1.4))),
+      for (final t in p.tips)
+        Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('• $t',
+                style: const TextStyle(color: Colors.white60, height: 1.4))),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, children: [
         if (c.hasBook) _btn('الفهرس', c.openToc, primary: true),
@@ -724,14 +1172,29 @@ class _ExamBarState extends State<ExamBar> {
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF2A3B4A), Color(0xFF1B2733)]), borderRadius: BorderRadius.circular(14), border: Border.all(color: _accent.withOpacity(0.4))),
+      decoration: BoxDecoration(
+          gradient: const LinearGradient(
+              colors: [Color(0xFF2A3B4A), Color(0xFF1B2733)]),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _accent.withOpacity(0.4))),
       child: Row(children: [
         const Icon(Icons.timer_outlined, color: _gold, size: 22),
         const SizedBox(width: 8),
-        Expanded(child: Text(nm.isEmpty ? 'وقت امتحان' : 'وقت امتحان $nm', key: const Key('stu_exam_title'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+        Expanded(
+            child: Text(nm.isEmpty ? 'وقت امتحان' : 'وقت امتحان $nm',
+                key: const Key('stu_exam_title'),
+                style: const TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.w700))),
         Directionality(
           textDirection: TextDirection.ltr,
-          child: Text('${left.inDays}d ${_two(left.inHours % 24)}:${_two(left.inMinutes % 60)}:${_two(left.inSeconds % 60)}', key: const Key('stu_exam_count'), style: const TextStyle(color: _gold, fontSize: 18, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+          child: Text(
+              '${left.inDays}d ${_two(left.inHours % 24)}:${_two(left.inMinutes % 60)}:${_two(left.inSeconds % 60)}',
+              key: const Key('stu_exam_count'),
+              style: const TextStyle(
+                  color: _gold,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()])),
         ),
       ]),
     );
