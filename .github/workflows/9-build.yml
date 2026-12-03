@@ -1,0 +1,86 @@
+name: Build IRIS Debug APK
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: 'stable'
+      - run: flutter create . --platforms=android --project-name iris_app
+      - run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle
+      - name: Set app display name to I.R.I.S
+        run: sed -i 's/android:label="iris_app"/android:label="I.R.I.S"/' android/app/src/main/AndroidManifest.xml
+      - name: Add biometric permissions (face/fingerprint unlock)
+        run: sed -i '/<application/i\    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <uses-permission android:name="android.permission.USE_FINGERPRINT"/>' android/app/src/main/AndroidManifest.xml
+      - name: Add internet permission (release builds do not get it from flutter create)
+        run: sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET"/>' android/app/src/main/AndroidManifest.xml
+      - name: Add microphone permission (voice notes)
+        run: sed -i '/<application/i\    <uses-permission android:name="android.permission.RECORD_AUDIO"/>' android/app/src/main/AndroidManifest.xml
+      - name: Allow text-to-speech engine lookup (Android 11+ package visibility)
+        run: |
+          if grep -q '<queries>' android/app/src/main/AndroidManifest.xml; then
+            sed -i '/<queries>/a\        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>' android/app/src/main/AndroidManifest.xml
+          else
+            sed -i '/<application/i\    <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>' android/app/src/main/AndroidManifest.xml
+          fi
+      - name: Allow speech recognizer lookup (Android 11+ package visibility, needed by speech_to_text)
+        run: sed -i 's#</queries>#<intent><action android:name="android.speech.RecognitionService"/></intent></queries>#' android/app/src/main/AndroidManifest.xml
+      - name: Allow opening https links (source chips in chat)
+        run: sed -i 's#</queries>#<intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>#' android/app/src/main/AndroidManifest.xml
+      - name: Add sign-in return link (iris://login-callback) for Google, GitHub etc.
+        run: sed -i '/<\/activity>/i\            <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="iris" android:host="login-callback"/></intent-filter>' android/app/src/main/AndroidManifest.xml
+      - name: Turn off Flutter deep-link routing so Supabase handles iris://login-callback
+        run: sed -i '/<\/activity>/i\            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />' android/app/src/main/AndroidManifest.xml
+      - name: Use FlutterFragmentActivity (required by local_auth biometrics)
+        run: |
+          f=$(grep -rl 'FlutterActivity()' android/app/src/main/kotlin | head -1)
+          sed -i 's/import io.flutter.embedding.android.FlutterActivity/import io.flutter.embedding.android.FlutterFragmentActivity/' "$f"
+          sed -i 's/: FlutterActivity()/: FlutterFragmentActivity()/' "$f"
+      - name: Generate crisp icons and splash assets from the 1024px master
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 tool/make_icons.py
+      - name: Download fonts (Playfair Display Italic for headlines)
+        run: |
+          mkdir -p assets/fonts
+          curl -fsSL -o assets/fonts/PlayfairDisplay-Italic.ttf 'https://github.com/google/fonts/raw/main/ofl/playfairdisplay/PlayfairDisplay-Italic%5Bwght%5D.ttf'
+      - name: Sign with the fixed IRIS key (so new builds install over old ones)
+        env:
+          IRIS_KS_B64: ${{ secrets.IRIS_KEYSTORE_B64 }}
+          IRIS_KS_PASS: ${{ secrets.IRIS_KEYSTORE_PASS }}
+        run: |
+          if [ -z "$IRIS_KS_B64" ] || [ -z "$IRIS_KS_PASS" ]; then
+            echo "No signing secrets: building with the throwaway debug key"
+            exit 0
+          fi
+          echo "$IRIS_KS_B64" | base64 -d > android/app/iris-release.jks
+          python3 - <<'PY'
+          import os,re
+          p='android/app/build.gradle'
+          s=open(p).read()
+          pw=os.environ['IRIS_KS_PASS']
+          block=("    signingConfigs {\n        irisRelease {\n            storeFile file('iris-release.jks')\n"
+                 "            storePassword '"+pw+"'\n            keyAlias 'iris'\n            keyPassword '"+pw+"'\n        }\n    }\n")
+          assert 'buildTypes {' in s
+          s=s.replace('buildTypes {',block+'    buildTypes {',1)
+          n=len(re.findall(r'signingConfig\s*=?\s*signingConfigs\.debug',s))
+          assert n==1,n
+          s=re.sub(r'signingConfig\s*=?\s*signingConfigs\.debug','signingConfig = signingConfigs.irisRelease',s)
+          open(p,'w').write(s)
+          print('release signing patched')
+          PY
+      - run: flutter pub get
+      - run: dart run flutter_launcher_icons
+      - run: dart run flutter_native_splash:create
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IRIS-arm64-APK
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
