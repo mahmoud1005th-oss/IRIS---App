@@ -1,0 +1,64 @@
+name: iris_app
+description: I.R.I.S - Infinity Retinal Intelligence System
+version: 3.9.9+22
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  supabase_flutter: ^2.0.0
+  local_auth: ^2.1.6
+  flutter_tts: 4.1.0
+  speech_to_text: ^7.0.0
+  http: ^1.1.0
+  sqflite: ^2.3.0
+  path: ^1.8.3
+  provider: ^6.1.1
+  workmanager: ^0.5.2
+  font_awesome_flutter: ^10.8.0
+  shared_preferences: ^2.3.2
+  record: ^5.1.2
+  audioplayers: ^6.1.0
+  path_provider: ^2.1.4
+  url_launcher: ^6.3.0
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  open_filex: ^4.5.0
+  file_picker: ^8.1.2
+  image_picker: ^1.1.2
+dependency_overrides:
+  record_platform_interface: 1.2.0
+  record_linux: 0.7.1
+  record_web: 1.1.6
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_launcher_icons: ^0.13.1
+  flutter_native_splash: ^2.4.3
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo.png
+    - assets/icon/art.png
+    - assets/icon/lines.png
+    - assets/faces/
+    - assets/teachers/
+  fonts:
+    - family: IrisSerif
+      fonts:
+        - asset: assets/fonts/PlayfairDisplay-Italic.ttf
+          style: italic
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/logo.png"
+  min_sdk_android: 24
+flutter_native_splash:
+  color: "#000000"
+  image: assets/icon/splash.png
+  android: true
+  ios: false
+  android_12:
+    color: "#000000"
+    image: assets/icon/splash_fg.png
+
