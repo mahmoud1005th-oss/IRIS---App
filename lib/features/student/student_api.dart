@@ -45,7 +45,7 @@ class StudentApi {
 
   /// مهمة سبورة: {task, text, ...}. بتعيد المحاولة على الزحمة (النماذج المجانية بتتحدد).
   Future<ApiResult> board(Map<String, dynamic> board,
-      {int tries = 3, int timeoutSec = 115}) async {
+      {int tries = 2, int timeoutSec = 70}) async {
     return _post({'board': board},
         tries: tries, timeoutSec: timeoutSec, needOk: true);
   }
@@ -79,13 +79,19 @@ class StudentApi {
       required bool needOk}) async {
     String last = 'مقدرتش أوصل للسيرفر دلوقتي، جرّب تاني.';
     if (endpoint.isEmpty) return const ApiResult.fail('مفيش اتصال بالسيرفر.');
+    // ميزانية الطلب كله: أقصى حاجة محاولتين، عشان الشاشة متعلّقش دقايق.
+    final deadline =
+        DateTime.now().add(Duration(seconds: timeoutSec * 2 + 15));
     for (var i = 0; i < tries; i++) {
+      final left = deadline.difference(DateTime.now()).inSeconds;
+      if (left < 6) break;
+      final per = Duration(seconds: left < timeoutSec ? left : timeoutSec);
       var retry = false;
       try {
         var h = await headers();
         var res = await client
             .post(Uri.parse(endpoint), headers: h, body: jsonEncode(body))
-            .timeout(Duration(seconds: timeoutSec));
+            .timeout(per);
         if (res.statusCode == 401 && h.containsKey('Authorization')) {
           h = {
             'Content-Type': 'application/json',
@@ -93,7 +99,7 @@ class StudentApi {
           };
           res = await client
               .post(Uri.parse(endpoint), headers: h, body: jsonEncode(body))
-              .timeout(Duration(seconds: timeoutSec));
+              .timeout(per);
         }
         Map<String, dynamic>? j;
         try {
@@ -140,7 +146,10 @@ class StudentApi {
       } catch (_) {
         retry = true;
       }
-      if (retry && i < tries - 1) await sleep(Duration(seconds: 6 + 6 * i));
+      if (retry && i < tries - 1) {
+        final pause = Duration(seconds: 4 + 4 * i);
+        if (DateTime.now().add(pause).isBefore(deadline)) await sleep(pause);
+      }
     }
     return ApiResult.fail(last);
   }
