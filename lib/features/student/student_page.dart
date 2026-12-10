@@ -121,7 +121,7 @@ class _StudentPageState extends State<StudentPage> {
         Expanded(child: content),
         if (c.error != null) _errorBar(c),
       ]),
-      if (c.busy != null) _busyOverlay(c.busy!),
+      if (c.busy != null) _busyOverlay(c),
     ]);
   }
 
@@ -206,13 +206,19 @@ class _StudentPageState extends State<StudentPage> {
                   key: const Key('stu_error'),
                   style:
                       const TextStyle(color: Color(0xFFFFB4AB), height: 1.4))),
+          if (c.canRetry)
+            TextButton(
+                key: const Key('stu_retry'),
+                onPressed: c.retryLast,
+                child: const Text('جرّب تاني',
+                    style: TextStyle(color: Colors.white))),
           IconButton(
               icon: const Icon(Icons.close, color: Colors.white70, size: 18),
               onPressed: c.clearError),
         ]),
       );
 
-  Widget _busyOverlay(String m) => Positioned.fill(
+  Widget _busyOverlay(StudentController c) => Positioned.fill(
         child: Container(
           color: const Color(0xCC000000),
           alignment: Alignment.center,
@@ -223,12 +229,21 @@ class _StudentPageState extends State<StudentPage> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const CircularProgressIndicator(color: _accent),
               const SizedBox(height: 14),
-              Text(m,
+              Text(c.busy ?? '',
                   key: const Key('stu_busy'),
+                  textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white, fontSize: 16)),
-              const SizedBox(height: 4),
-              const Text('ممكن ياخد لحد دقيقة',
-                  style: TextStyle(color: Colors.white54, fontSize: 12)),
+              const SizedBox(height: 6),
+              Text(c.slowNote ?? 'ممكن ياخد لحد دقيقة',
+                  key: const Key('stu_slow'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              const SizedBox(height: 10),
+              TextButton(
+                  key: const Key('stu_cancel'),
+                  onPressed: c.cancelWait,
+                  child: const Text('إلغاء',
+                      style: TextStyle(color: Colors.white70))),
             ]),
           ),
         ),
