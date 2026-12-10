@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
@@ -196,7 +197,12 @@ class StudentController extends ChangeNotifier {
   static const kChunk = 7200;
   StuStage stage = StuStage.home;
   String? busy; // رسالة تحميل
+  String? slowNote; // بتظهر لو الطلب اتأخر عن المعتاد
   String? error;
+  int _gen = 0; // كل طلب جديد بياخد رقم؛ أي رد قديم بيتجاهل
+  Timer? _slowTimer;
+  Future<void> Function()? _lastAction; // عشان زرار "جرّب تاني"
+  bool get canRetry => _lastAction != null;
   String eduStage = 'ثانوي';
   String level = 'متوسط';
   String subject = '';
@@ -294,13 +300,45 @@ class StudentController extends ChangeNotifier {
 
   void _busy(String? m) {
     busy = m;
+    slowNote = null;
+    _slowTimer?.cancel();
+    _slowTimer = null;
+    if (m != null) {
+      _slowTimer = Timer(const Duration(seconds: 12), () {
+        if (busy == null) return;
+        slowNote = 'لسه شغال... السيرفر بطيء دلوقتي. تقدر تستنى أو تلغي.';
+        notifyListeners();
+      });
+    }
     notifyListeners();
   }
 
   void fail(String m) {
+    _slowTimer?.cancel();
+    _slowTimer = null;
+    slowNote = null;
     busy = null;
     error = m;
     notifyListeners();
+  }
+
+  /// المستخدم بطل يستنى: نقفل التحميل ونتجاهل أي رد جاي متأخر.
+  void cancelWait() {
+    _gen++;
+    _slowTimer?.cancel();
+    _slowTimer = null;
+    slowNote = null;
+    busy = null;
+    error = 'وقفت الاستنى. جرّب تاني لما تحب.';
+    notifyListeners();
+  }
+
+  /// إعادة آخر طلب فشل.
+  Future<void> retryLast() async {
+    final f = _lastAction;
+    if (f == null) return;
+    clearError();
+    await f();
   }
 
   void clearError() {
@@ -495,6 +533,8 @@ class StudentController extends ChangeNotifier {
 
   // ---------- الدروس ----------
   Future<void> startPart(int i, {int offset = 0}) async {
+    final gen = ++_gen;
+    _lastAction = () => startPart(i, offset: offset);
     if (isMinistry && hasBook && i >= 0 && i < toc!.parts.length) {
       return _startMinistryPart(i, offset);
     }
@@ -505,7 +545,9 @@ class StudentController extends ChangeNotifier {
     error = null;
     _busy('بجهّز الدرس على السبورة...');
     final txt = partText(i, offset: offset);
-    final r = await api.board(_base('lesson', txt), tries: 3);
+    final r =
+        await api.board(_base('lesson', txt), tries: 2, timeoutSec: 85);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أجهّز الدرس.');
     final l = Lesson.fromJson(r.data!);
     if (l == null) return fail('الدرس رجع فاضي. جرّب تاني.');
@@ -585,6 +627,8 @@ class StudentController extends ChangeNotifier {
   Future<void> startTopic(String question) async {
     final q = question.trim();
     if (q.length < 2) return;
+    final gen = ++_gen;
+    _lastAction = () => startTopic(q);
     error = null;
     _busy('بجهّز الشرح...');
     final r = await api.board({
@@ -593,7 +637,8 @@ class StudentController extends ChangeNotifier {
       'stage': eduStage,
       'level': level,
       if (subject.isNotEmpty) 'subject': subject
-    }, tries: 3);
+    }, tries: 2, timeoutSec: 50);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أجهّز الشرح.');
     final l = Lesson.fromJson(r.data!);
     if (l == null) return fail('الشرح رجع فاضي. جرّب تاني.');
@@ -682,6 +727,8 @@ class StudentController extends ChangeNotifier {
       String task, String label, Map<String, dynamic> extra) async {
     final p = player;
     if (p == null || busy != null) return;
+    final gen = ++_gen;
+    _lastAction = () => _detour(task, label, extra);
     error = null;
     _busy(label);
     final r = await api.board(
@@ -691,7 +738,8 @@ class StudentController extends ChangeNotifier {
                 ? p.steps.map((s) => s.say).join('\n')
                 : p.sourceText,
             extra: extra),
-        tries: 3);
+        tries: 2);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أعمل ده دلوقتي.');
     List<BoardStep> steps;
     if (task == 'repeat') {
