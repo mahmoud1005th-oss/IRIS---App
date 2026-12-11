@@ -83,6 +83,7 @@ class _Msg {
   String? react; // تفاعل بإيموجي النظام
   List<ChatSource> sources; // مصادر البحث
   bool limited; // حد البحث خلص
+  bool liveMiss; // السؤال كان محتاج بحث والسيرفر مردش ببحث
   String? img; // مسار صورة مولّدة على التليفون
   String? overlay; // نص بيتكتب فوق الصورة (بيترسم في التطبيق)
   String? attachName; // اسم الملف المرفق
@@ -96,6 +97,7 @@ class _Msg {
       this.react,
       this.sources = const [],
       this.limited = false,
+      this.liveMiss = false,
       this.img,
       this.overlay,
       this.attachName,
@@ -877,6 +879,11 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
 
   // رسائل الخطأ بتبدأ بعلامة، وما بتتبعتش للذكاء كأنها كلام سابق
   static const String kErrMark = '⚠️ ';
+
+  /// أسئلة محتاجة معلومة لحظية (سعر، جو، أخبار، مباريات).
+  static bool _needsLiveData(String t) => RegExp(
+          r'سعر|أسعار|اسعار|بكام|دولار|يورو|ريال|جنيه|دهب|ذهب|فضة|حديد|بنزين|بترول|كهربا|الجو|الطقس|درجة الحرارة|حرارة|أخبار|اخبار|نتيجة|مباراة|النهارده|النهاردة|دلوقتي')
+      .hasMatch(t);
   String _errText(String? e) {
     switch (e) {
       case 'offline':
@@ -933,6 +940,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     String? aiText;
     List<ChatSource> aiSources = const [];
     bool aiLimited = false;
+    bool searchedOut = false;
     String? aiTier;
     if (_chat.connected) {
       // الذكاء متوصل: الرد الحقيقي من السيرفر (الرسائل الصوتية بتتبعت لما التفريغ يتوصل)
@@ -971,8 +979,26 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
         }
       }
       _autoReadNext = autoRead;
-      final r = await _chat.reply(hist,
+      var r = await _chat.reply(hist,
           mode: _deep ? 'deep_search' : _mode.name, name: _nameForChat);
+      // السؤال محتاج معلومة لحظية والسيرفر مردش ببحث: بنعيد مرة بصيغة بتشغّل البحث،
+      // وبعدها لو لسه مفيش بحث بنقول للطالب إن الإجابة من معلومات آيريس مش من النت.
+      searchedOut = r.searched;
+      if (r.text != null && !r.searched && _needsLiveData(m.text)) {
+        final h2 = <ChatTurn>[...hist];
+        for (var i = h2.length - 1; i >= 0; i--) {
+          if (h2[i].role == 'user') {
+            h2[i] = ChatTurn('user', 'سعر ${h2[i].text}');
+            break;
+          }
+        }
+        final r2 = await _chat.reply(h2,
+            mode: _deep ? 'deep_search' : _mode.name, name: _nameForChat);
+        if (r2.text != null && (r2.searched || r2.sources.isNotEmpty)) {
+          r = r2;
+          searchedOut = true;
+        }
+      }
       if (r.text == null &&
           m.voiceSec == null &&
           m.ctx == null &&
@@ -1008,6 +1034,10 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
               (m.voiceSec != null ? kVoiceReply : (web ? kWebReply : kTestReply)),
           false,
           sources: aiSources,
+          liveMiss: aiText != null &&
+              !aiText.startsWith(kErrMark) &&
+              !searchedOut &&
+              _needsLiveData(m.text),
           limited: aiLimited));
     });
     if (aiText != null && !aiText.startsWith(kErrMark)) {
@@ -1931,6 +1961,18 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                   style: const TextStyle(
                       color: Colors.white, fontSize: 15, height: 1.6)),
             if (!m.me && m.sources.isNotEmpty) _sourcesRow(m),
+            if (!m.me && m.liveMiss)
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                    color: const Color(0xFF2A2416),
+                    borderRadius: BorderRadius.circular(10)),
+                child: const Text(
+                    'الإجابة دي من معلومات آيريس نفسها، مش من بحث لحظي في النت. لو محتاج سعر أو حالة النهارده، اسأل تاني بصيغة فيها "سعر".',
+                    key: Key('live_miss'),
+                    style: TextStyle(color: Color(0xFFE6C77A), fontSize: 12.5)),
+              ),
             if (!m.me && m.limited)
               Container(
                 margin: const EdgeInsets.only(top: 8),
