@@ -56,11 +56,13 @@ class _StudentPageState extends State<StudentPage> {
     }).catchError((_) {});
     if (widget.controller != null) {
       _c = widget.controller;
+      _c!.syncFromCloud();
     } else {
       SharedPreferences.getInstance().then((p) {
         if (!mounted) return;
-        setState(() =>
-            _c = StudentController(StudentApi(), p, userName: widget.name));
+        final c = StudentController(StudentApi(), p, userName: widget.name);
+        setState(() => _c = c);
+        c.syncFromCloud();
       });
     }
   }
