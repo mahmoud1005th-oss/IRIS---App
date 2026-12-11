@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'student_api.dart';
@@ -70,9 +71,12 @@ class StudentController extends ChangeNotifier {
 
   Future<void> loadMinistry() async {
     if (busy != null) return;
+    final gen = ++_gen;
+    _lastAction = loadMinistry;
     error = null;
     _busy('بفتح كتب الوزارة...');
     final r = await api.ministry({'list': true});
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أفتح كتب الوزارة دلوقتي.');
     final bks = r.data!['books'];
     if (bks is! List || bks.isEmpty) return fail('مفيش كتب متاحة لسه.');
@@ -124,16 +128,20 @@ class StudentController extends ChangeNotifier {
   }
 
   Future<void> _startMinistryPart(int i, int offset) async {
+    final gen = ++_gen;
+    _lastAction = () => _startMinistryPart(i, offset);
     error = null;
     _busy('بجهّز الدرس على السبورة...');
     final full = await _ministryLesson(i);
+    if (gen != _gen) return;
     if (full == null) return fail('مقدرتش أجيب نص الدرس دلوقتي. جرّب تاني.');
     final from = offset.clamp(0, full.length);
     final txt = full.substring(from, (from + kChunk).clamp(0, full.length));
     final r = await api.board(_base('lesson', txt, extra: {
           'style':
               'النص ده من كتاب الوزارة بقراءة آلية (OCR): الأسس والرموز ممكن تكون ضاعت أو اتغيرت. اشرح بأسلوبك وكلماتك، ماتنسخش الكتاب. لو معادلة أو حساب شكله ناقص أو متناقض نبّه بوضوح وماتأكدوش كحقيقة. أي مثال إضافي لازم يتسمى مثال توضيحي من عندك.'
-        }), tries: 3);
+        }), tries: 2, timeoutSec: 85);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أجهّز الدرس.');
     final l = Lesson.fromJson(r.data!);
     if (l == null) return fail('الدرس رجع فاضي. جرّب تاني.');
@@ -287,6 +295,7 @@ class StudentController extends ChangeNotifier {
               'wrong': [for (final w in wrong) w.toJson()]
             }));
       }
+      _pushCloud();
     } catch (_) {}
   }
 
@@ -339,6 +348,101 @@ class StudentController extends ChangeNotifier {
     if (f == null) return;
     clearError();
     await f();
+  }
+
+  @override
+  void dispose() {
+    _slowTimer?.cancel();
+    super.dispose();
+  }
+
+  // ---------- الحفظ في الحساب (مش على الموبايل بس) ----------
+  static const _kTable = 'student_state';
+  bool _pushing = false;
+  bool _pushAgain = false;
+
+  /// كل حاجة الطالب محتاجها لو غيّر الموبايل أو مسح التطبيق.
+  Map<String, dynamic> stateMap() => {
+        'edu': eduStage,
+        'level': level,
+        'subject': subject,
+        if (examAt != null) 'exam': examAt!.toIso8601String(),
+        'notes': notes,
+        if (hasBook)
+          'book': jsonEncode({
+            'title': bookTitle,
+            'text': bookText,
+            'library': librarySource,
+            'ministry': ministry,
+            'toc': toc!.toJson(),
+            'done': donePartsSet.toList(),
+            'wrong': [for (final w in wrong) w.toJson()]
+          }),
+      };
+
+  /// بنقرا اللي متخزّن في الحساب. المحلي بيكسب لو فيه كتاب، وإلا البعيد.
+  Future<void> syncFromCloud() async {
+    try {
+      final u = Supabase.instance.client.auth.currentUser;
+      if (u == null) return;
+      final row = await Supabase.instance.client
+          .from(_kTable)
+          .select('data')
+          .eq('user_id', u.id)
+          .maybeSingle();
+      final data = row?['data'];
+      if (data is! Map) {
+        await _pushCloud();
+        return;
+      }
+      final m = Map<String, dynamic>.from(data);
+      final remoteBook = m['book'] is String && (m['book'] as String).isNotEmpty;
+      if (!hasBook && remoteBook) {
+        await prefs.setString(
+            'stu_edu', sx(m['edu']).isEmpty ? eduStage : sx(m['edu']));
+        await prefs.setString(
+            'stu_level', sx(m['level']).isEmpty ? level : sx(m['level']));
+        await prefs.setString('stu_subject', sx(m['subject']));
+        if (sx(m['exam']).isNotEmpty) {
+          await prefs.setString('stu_exam', sx(m['exam']));
+        }
+        if (m['notes'] is List) {
+          await prefs.setStringList(
+              'stu_notes', [for (final n in m['notes'] as List) sx(n)]);
+        }
+        await prefs.setString('stu_book', m['book'] as String);
+        _restore();
+        notifyListeners();
+      } else if (hasBook) {
+        await _pushCloud();
+      }
+    } catch (_) {}
+  }
+
+  /// بنرفع الحالة للحساب. لو النت قطع، بنسيب المحلي زي ما هو.
+  Future<void> _pushCloud() async {
+    if (_pushing) {
+      _pushAgain = true;
+      return;
+    }
+    _pushing = true;
+    try {
+      final u = Supabase.instance.client.auth.currentUser;
+      if (u != null) {
+        await Supabase.instance.client.from(_kTable).upsert({
+          'user_id': u.id,
+          'data': stateMap(),
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+    } catch (_) {
+    } finally {
+      _pushing = false;
+      if (_pushAgain) {
+        _pushAgain = false;
+        await _pushCloud();
+      }
+    }
   }
 
   void clearError() {
@@ -397,6 +501,9 @@ class StudentController extends ChangeNotifier {
           };
     firstImage = firstPhoto;
     firstImageName = photoName;
+    final gen = ++_gen;
+    _lastAction = () => loadBookText(text,
+        firstPhoto: firstPhoto, photoName: photoName, library: library);
     _busy('بقرا الكتاب وبعمل الفهرس...');
     final parts = <Map<String, dynamic>>[];
     String? bt, title, ready;
@@ -409,7 +516,9 @@ class StudentController extends ChangeNotifier {
           i, (i + (library != null ? 7000 : 20000)).clamp(0, t.length)));
     }
     for (var w = 0; w < windows.length; w++) {
-      final r = await api.board(_base('toc', windows[w]), tries: 3);
+      final r =
+          await api.board(_base('toc', windows[w]), tries: 2, timeoutSec: 70);
+      if (gen != _gen) return;
       if (!r.ok) {
         if (w == 0) return fail(r.error ?? 'مقدرتش أعمل الفهرس.');
         break; // نكتفي بالأجزاء اللي اتحللت
@@ -455,6 +564,8 @@ class StudentController extends ChangeNotifier {
   /// صور صفحات أو PDF من الطالب: OCR على السيرفر، وبعدين الفهرس.
   Future<void> loadFromFiles(List<PickedFile> files, {String? pages}) async {
     if (files.isEmpty || busy != null) return;
+    final gen = ++_gen;
+    _lastAction = () => loadFromFiles(files, pages: pages);
     error = null;
     final buf = StringBuffer();
     for (var i = 0; i < files.length && i < 12; i++) {
@@ -462,6 +573,7 @@ class StudentController extends ChangeNotifier {
           'بقرا ${files[i].mime == 'application/pdf' ? 'الملف' : 'صفحة ${i + 1} من ${files.length}'}...');
       final r = await api.extract(files[i].mime, files[i].bytes,
           pages: files[i].mime == 'application/pdf' ? pages : null);
+      if (gen != _gen) return;
       if (!r.ok) {
         if (buf.isEmpty) return fail(r.error ?? 'مقدرتش أقرا الملف.');
         break;
@@ -469,6 +581,7 @@ class StudentController extends ChangeNotifier {
       buf.writeln(sx(r.data!['text']));
       buf.writeln();
     }
+    if (gen != _gen) return;
     final first = files.first;
     await loadBookText(buf.toString(),
         firstPhoto: first.mime == 'application/pdf' ? null : first.bytes,
@@ -570,6 +683,8 @@ class StudentController extends ChangeNotifier {
         end - start > 3000) return fail('حدود المقتطف مش صحيحة.');
     final txt = bookText.substring(start, end);
     if (txt.length < 300) return fail('المقتطف قصير. اختار جزء فيه شرح فعلي.');
+    final gen = ++_gen;
+    _lastAction = () => startLibraryExcerpt(start, end);
     error = null;
     _busy('بشرح المقتطف المحدد بس...');
     final r = await api.board(
@@ -578,6 +693,7 @@ class StudentController extends ChangeNotifier {
               'التزم بالمقتطف فقط، لا تدّعي شرح الفصل كله. ممنوع توقع الامتحان أو أهميته أو شيوع سؤال فيه. لو فيه خطأ OCR أو تناقض في الحساب وضحه ولا تكرره كحقيقة. كل مثال إضافي لازم يتسمى مثال توضيحي من عندك مش من الكتاب.'
         }),
         tries: 2);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أشرح المقتطف.');
     final l = Lesson.fromJson(r.data!);
     if (l == null) return fail('رجع شرح فاضي.');
@@ -818,12 +934,15 @@ class StudentController extends ChangeNotifier {
   Future<void> startQuiz() async {
     final p = stack.isEmpty ? null : stack.first;
     if (p == null || busy != null) return;
+    final gen = ++_gen;
+    _lastAction = startQuiz;
     error = null;
     _busy('بجهّز أسئلة على الدرس...');
     final txt = p.sourceText.isEmpty
         ? p.steps.map((s) => s.say).join('\n')
         : p.sourceText;
-    final r = await api.board(_base('quiz', txt), tries: 3);
+    final r = await api.board(_base('quiz', txt), tries: 2);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أجهّز الأسئلة.');
     final qs = Question.list(r.data!['questions']);
     if (qs.isEmpty) return fail('الأسئلة رجعت فاضية. جرّب تاني.');
@@ -835,6 +954,8 @@ class StudentController extends ChangeNotifier {
       return fail(
           'اختبار الكتاب المحمّل مقفول لحد تحديد نص الفصول بدقة. ارفع صفحات الدرس مباشرة.');
     if (!hasBook || busy != null) return;
+    final gen = ++_gen;
+    _lastAction = startMock;
     error = null;
     _busy('بجهّز الامتحان التجريبي...');
     final sample = StringBuffer();
@@ -850,8 +971,10 @@ class StudentController extends ChangeNotifier {
       }
     }
     if (sample.isEmpty) return fail('مقدرتش أجيب نص الكتاب للامتحان. جرّب تاني.');
+    if (gen != _gen) return;
     final r = await api
-        .board(_base('mock', sample.toString(), extra: {'n': 10}), tries: 3);
+        .board(_base('mock', sample.toString(), extra: {'n': 10}), tries: 2);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أجهّز الامتحان.');
     final qs = Question.list(r.data!['questions']);
     if (qs.length < 3) return fail('الامتحان رجع ناقص. جرّب تاني.');
@@ -877,6 +1000,8 @@ class StudentController extends ChangeNotifier {
 
   Future<void> submitQuiz() async {
     if (busy != null) return;
+    final gen = ++_gen;
+    _lastAction = submitQuiz;
     _busy('بصحّح...');
     final m = List<bool>.filled(quiz.length, false);
     final nts = List<String>.filled(quiz.length, '');
@@ -896,7 +1021,8 @@ class StudentController extends ChangeNotifier {
       }
     }
     if (toGrade.isNotEmpty) {
-      final r = await api.board({'task': 'grade', 'items': toGrade}, tries: 3);
+      final r = await api.board({'task': 'grade', 'items': toGrade}, tries: 2);
+      if (gen != _gen) return;
       if (!r.ok) {
         busy = null;
         error = 'مقدرتش أصحّح الإجابات القصيرة. دوس تاني.';
@@ -942,12 +1068,15 @@ class StudentController extends ChangeNotifier {
   // ---------- نقط الضعف والمراجعة ----------
   Future<void> loadWeak() async {
     if (wrong.isEmpty || busy != null) return;
+    final gen = ++_gen;
+    _lastAction = loadWeak;
     _busy('بحلل غلطاتك...');
     final r = await api.board(
         _base('weak', '', extra: {
           'wrong': [for (final w in wrong.take(30)) w.toJson()]
         }),
         tries: 3);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أحلل الغلطات.');
     final wp = r.data!['weak_points'];
     weakPoints = wp is List ? [for (final x in wp) mx(x)] : [];
@@ -958,11 +1087,14 @@ class StudentController extends ChangeNotifier {
   /// اشرحلي غلطة معينة على السبورة
   Future<void> explainWrong(WrongAnswer w) async {
     if (busy != null) return;
+    final gen = ++_gen;
+    _lastAction = () => explainWrong(w);
     error = null;
     _busy('بشرحلك الغلطة...');
     final ctx =
         'السؤال: ${w.q}\nالإجابة الصحيحة: ${w.correct}\nإجابة الطالب (غلط): ${w.student}';
-    final r = await api.board(_base('simplify', ctx), tries: 3);
+    final r = await api.board(_base('simplify', ctx), tries: 2);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أشرحها دلوقتي.');
     final steps = parseSteps(r.data!['steps']);
     if (steps.isEmpty) return fail('الشرح رجع فاضي.');
@@ -979,6 +1111,8 @@ class StudentController extends ChangeNotifier {
   // ---------- خطة الامتحان ----------
   Future<void> buildPlan() async {
     if (examAt == null || busy != null) return;
+    final gen = ++_gen;
+    _lastAction = buildPlan;
     error = null;
     _busy('بعمل خطة للامتحان...');
     final days = (examLeft!.inHours / 24).ceil().clamp(1, 60);
@@ -1004,7 +1138,8 @@ class StudentController extends ChangeNotifier {
               ],
               'wrong': [for (final w in wrong.take(20)) w.toJson()],
             }),
-        tries: 3);
+        tries: 2);
+    if (gen != _gen) return;
     if (!r.ok) return fail(r.error ?? 'مقدرتش أعمل الخطة.');
     final j = r.data!;
     List<Map<String, String>> ml(dynamic v) => v is List
