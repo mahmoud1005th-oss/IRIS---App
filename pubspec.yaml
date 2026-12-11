@@ -1,6 +1,6 @@
 name: iris_app
 description: I.R.I.S - Infinity Retinal Intelligence System
-version: 3.10.4+27
+version: 3.10.5+28
 environment:
   sdk: '>=3.0.0 <4.0.0'
 dependencies:
@@ -61,4 +61,3 @@ flutter_native_splash:
   android_12:
     color: "#000000"
     image: assets/icon/splash_fg.png
-
