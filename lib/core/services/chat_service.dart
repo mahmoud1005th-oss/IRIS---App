@@ -42,9 +42,13 @@ class ChatResult {
   final String? error;
   final List<ChatSource> sources;
   final bool searchLimited;
+  final bool searched; // السيرفر دوّر في النت فعلاً على السؤال ده
   final String? tier; // lite | flash | pro | deep (من السيرفر)
   const ChatResult.ok(String t,
-      {this.sources = const [], this.searchLimited = false, this.tier})
+      {this.sources = const [],
+      this.searchLimited = false,
+      this.searched = false,
+      this.tier})
       : text = t,
         error = null;
   const ChatResult.fail(String e)
@@ -52,6 +56,7 @@ class ChatResult {
         error = e,
         sources = const [],
         searchLimited = false,
+        searched = false,
         tier = null;
   bool get ok => text != null;
 }
@@ -176,6 +181,7 @@ class HttpChatService implements ChatService {
       }
       return ChatResult.ok(t.trim(),
           sources: srcs,
+          searched: j['searched'] == true,
           searchLimited: j['search_limited'] == true,
           tier: j['tier'] is String ? j['tier'] as String : null);
     } on TimeoutException {
