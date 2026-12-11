@@ -67,7 +67,8 @@ class VoiceService {
         .replaceAll(RegExp(r'[ \t]+'), ' ')
         .replaceAll(RegExp(r'\n\s*\n+'), '\n')
         .trim();
-    return s;
+    // طبقة اللهجة: بتتطبق على اللي بيتقال بصوت بس
+    return Dialect.toEgyptian(s);
   }
 
   static const int kMaxNeural = 450;
@@ -203,5 +204,98 @@ class VoiceService {
       lastError = 'error';
       return null;
     }
+  }
+}
+
+/// طبقة اللهجة: بتحوّل الكلمات الفصحى اللي بتفلت من الموديل لمصري قبل ما تتقال بصوت.
+/// مش بتحاول تكتب لهجة من أول وجديد، بس بتصلّح اللي الصوت بينطقه غلط أو بيبان فصحى،
+/// وبتحط گ مكان ق في الكلمات اللي هو بينطقها كده فعلاً.
+class Dialect {
+  /// كلمات فصحى بتتقال في مصر بشكل تاني. القايمة مقصورة على اللي معناه مايتغيرش.
+  static const Map<String, String> words = {
+    'ماذا': 'إيه',
+    'لماذا': 'ليه',
+    'كيف': 'إزاي',
+    'أين': 'فين',
+    'متى': 'إمتى',
+    'هذا': 'ده',
+    'هذه': 'دي',
+    'هؤلاء': 'دول',
+    'ذلك': 'ده',
+    'تلك': 'دي',
+    'الآن': 'دلوقتي',
+    'أيضا': 'كمان',
+    'لكن': 'بس',
+    'لكنه': 'بس',
+    'لكنها': 'بس',
+    'لكنهم': 'بس',
+    'فقط': 'بس',
+    'جدا': 'خالص',
+    'كثيرا': 'كتير',
+    'قليلا': 'شوية',
+    'شيء': 'حاجة',
+    'أشياء': 'حاجات',
+    'ليس': 'مش',
+    'ليست': 'مش',
+    'نحن': 'إحنا',
+    'أنت': 'إنت',
+    'الذي': 'اللي',
+    'التي': 'اللي',
+    'الذين': 'اللي',
+    'عندما': 'لما',
+    'يجب': 'لازم',
+    'يوجد': 'فيه',
+    'ثم': 'بعدين',
+    'قال': 'گال',
+    'قالت': 'گالت',
+    'قلت': 'گلت',
+    'أقول': 'أگول',
+    'نقول': 'نگول',
+    'تقل': 'تگل',
+    'يقل': 'يگل',
+    'قلب': 'گلب',
+    'قوي': 'گوي',
+    'قوية': 'گوية',
+    'قدام': 'گدام',
+    'قبل': 'گبل',
+  };
+
+  static bool _isArabic(String ch) {
+    final c = ch.codeUnitAt(0);
+    return c >= 0x0600 && c <= 0x06FF;
+  }
+
+  /// بتمشي كلمة كلمة: أي كلمة في القايمة بتتبدل، وأي كلمة تانية بتفضل زي ما هي.
+  static String toEgyptian(String s) {
+    if (s.isEmpty) return s;
+    final out = StringBuffer();
+    final word = StringBuffer();
+    String conv(String w) {
+      final direct = words[w];
+      if (direct != null) return direct;
+      // و + كلمة في القايمة: "وهذا" -> "وده"
+      if (w.length > 2 && w.startsWith('و')) {
+        final rest = words[w.substring(1)];
+        if (rest != null) return 'و$rest';
+      }
+      return w;
+    }
+
+    void flush() {
+      if (word.isEmpty) return;
+      out.write(conv(word.toString()));
+      word.clear();
+    }
+
+    for (final ch in s.split('')) {
+      if (_isArabic(ch)) {
+        word.write(ch);
+      } else {
+        flush();
+        out.write(ch);
+      }
+    }
+    flush();
+    return out.toString();
   }
 }
