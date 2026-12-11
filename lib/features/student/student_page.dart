@@ -35,8 +35,13 @@ class StudentPage extends StatefulWidget {
   final String name;
   final StudentController? controller; // للاختبارات
   final PickFn pick;
+  final VoidCallback? onSignOut; // في تطبيق الطالب بس
   const StudentPage(
-      {super.key, this.name = '', this.controller, this.pick = defaultPick});
+      {super.key,
+      this.name = '',
+      this.controller,
+      this.pick = defaultPick,
+      this.onSignOut});
   @override
   State<StudentPage> createState() => _StudentPageState();
 }
@@ -127,6 +132,11 @@ class _StudentPageState extends State<StudentPage> {
     ]);
   }
 
+  void _snack(String m) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(m, textDirection: TextDirection.rtl)));
+  }
+
   Widget _header(BuildContext ctx, StudentController c) {
     final home = c.stage == StuStage.home;
     return Padding(
@@ -156,6 +166,14 @@ class _StudentPageState extends State<StudentPage> {
                     color: Colors.white,
                     fontSize: 20,
                     fontWeight: FontWeight.w700))),
+        if (widget.onSignOut != null)
+          IconButton(
+            key: const Key('stu_signout'),
+            tooltip: 'خروج',
+            icon: const Icon(Icons.logout_rounded,
+                color: Colors.white54, size: 20),
+            onPressed: widget.onSignOut,
+          ),
         IconButton(
           key: const Key('stu_notes'),
           icon: Badge(
@@ -166,6 +184,68 @@ class _StudentPageState extends State<StudentPage> {
           onPressed: () => _notesSheet(ctx, c),
         ),
       ]),
+    );
+  }
+
+  /// بلاغ عن غلط في الشرح: بيتخزن في حساب الطالب.
+  void _reportSheet(BuildContext ctx, StudentController c) {
+    final t = TextEditingController();
+    showModalBottomSheet(
+      context: ctx,
+      backgroundColor: _card,
+      isScrollControlled: true,
+      builder: (sh) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              16, 16, 16, 16 + MediaQuery.of(sh).viewInsets.bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('فيه غلط في الشرح؟',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            const Text(
+                'اكتب الغلط اللي لقيته، والبلاغ بيوصل ومعاه اسم الدرس والخطوة.',
+                style: TextStyle(color: Colors.white54, fontSize: 12)),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('stu_report_text'),
+              controller: t,
+              minLines: 2,
+              maxLines: 4,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                  hintText: 'مثلاً: القانون مكتوب غلط، أو الرقم مش مظبوط',
+                  hintStyle: const TextStyle(color: Colors.white38),
+                  filled: true,
+                  fillColor: const Color(0xFF1E2833),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none)),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('stu_report_send'),
+                style: FilledButton.styleFrom(
+                    backgroundColor: _accent, foregroundColor: Colors.black),
+                onPressed: () async {
+                  final ok = await c.reportProblem(t.text);
+                  if (!sh.mounted) return;
+                  Navigator.pop(sh);
+                  _snack(ok
+                      ? 'وصل البلاغ، شكراً. هنراجعه.'
+                      : 'مقدرتش أبعت البلاغ. لو بتستخدم من غير حساب، سجّل دخولك الأول.');
+                },
+                child: const Text('ابعت البلاغ'),
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 
@@ -793,6 +873,13 @@ class _StudentPageState extends State<StudentPage> {
                       color: Colors.white,
                       fontSize: 16,
                       fontWeight: FontWeight.w600))),
+          IconButton(
+            key: const Key('stu_report'),
+            tooltip: 'فيه غلط؟ بلّغ',
+            icon: const Icon(Icons.flag_outlined,
+                color: Colors.white38, size: 18),
+            onPressed: () => _reportSheet(ctx, c),
+          ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
