@@ -342,6 +342,30 @@ class StudentController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// بلّغ عن شرح غلط: البلاغ بيتخزن في حساب الطالب عشان يتراجع.
+  Future<bool> reportProblem(String note) async {
+    final p = stack.isEmpty ? null : stack.last;
+    final step = (p != null && p.steps.isNotEmpty) ? p.steps[p.idx].say : '';
+    try {
+      final u = Supabase.instance.client.auth.currentUser;
+      if (u == null) return false;
+      await Supabase.instance.client.from('student_reports').insert({
+        'user_id': u.id,
+        'data': {
+          'book': bookTitle,
+          'lesson': p?.title ?? '',
+          'step': step,
+          'note': note.trim(),
+          'stage': eduStage,
+          'subject': subject,
+        },
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// إعادة آخر طلب فشل.
   Future<void> retryLast() async {
     final f = _lastAction;
