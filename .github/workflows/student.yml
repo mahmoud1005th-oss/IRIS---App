@@ -29,6 +29,15 @@ jobs:
           mkdir -p assets/teachers
           cp ../assets/logo.png assets/logo.png
           cp ../assets/teachers/*.png assets/teachers/
+      - name: Copy the shared student code from the IRIS repo (one code home)
+        run: |
+          mkdir -p lib/core/services lib/features/student
+          cp ../lib/features/student/*.dart lib/features/student/
+          cp ../lib/core/services/chat_service.dart lib/core/services/
+          cp ../lib/core/services/auth_service.dart lib/core/services/
+          test -f lib/features/student/student_page.dart
+          test -f lib/core/services/auth_service.dart
+          ls lib/features/student | wc -l
       - run: flutter create . --platforms=android --project-name iris_student
       - run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle
       - name: Set app display name (Student Mode, وضع الطالب on Arabic devices)
