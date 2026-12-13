@@ -25,6 +25,7 @@ import 'login_page.dart' show kIrisAccent, IrisLogo;
 import '../../core/services/stt_service.dart';
 import '../../core/services/chat_service.dart';
 import 'package:iris_app/core/services/live_intent.dart';
+import 'package:iris_app/features/live/live_page.dart';
 import '../../core/services/voice_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -1680,6 +1681,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     if (t.contains('Promo')) page = PromoPage(country: _country);
     if (t == 'تركيز الطاقة') page = const SportsPage();
     if (t == 'وضع الطالب') page = StudentPage(name: _name);
+    if (t == 'وضع الكلام') page = const LivePage();
     if (page != null) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => page!));
     } else {
