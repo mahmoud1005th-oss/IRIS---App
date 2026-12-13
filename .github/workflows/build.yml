@@ -6,6 +6,10 @@ on:
         description: 'Publish this build as the in-app update (after the signing check passes)'
         type: boolean
         default: false
+      publish_test:
+        description: 'Publish as a pre-release test build (downloadable link, never the in-app update)'
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -126,3 +130,13 @@ jobs:
           V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk IRIS.apk
           gh release create "build-$N" IRIS.apk --title "IRIS $V" --notes "IRIS update $V" --latest
+
+      - name: Publish a test build (pre-release, never the in-app update)
+        if: ${{ inputs.publish_test }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(grep '^version:' pubspec.yaml | sed 's/.*+//' | tr -d ' \r')
+          V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk IRIS.apk
+          gh release create "build-$N-test" IRIS.apk --title "IRIS $V test build" --notes "Test build of IRIS $V (live voice screen). Compiles and passes tests; never run on a phone yet. This is not the in-app update." --prerelease
