@@ -1,0 +1,449 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:record/record.dart';
+
+import '../../core/services/live_service.dart';
+import '../../core/services/live_token.dart';
+import 'pcm_player.dart';
+
+const _bg = Color(0xFF0B141C);
+const _card = Color(0xFF141F2A);
+const _accent = Color(0xFF9DB9CE);
+
+/// وضع الكلام: المستخدم بيتكلم، آيريس بترد بصوتها في نفس اللحظة.
+/// الصوت بيمشي من التطبيق لجوجل مباشرة بتوكن قصير العمر من سيرفرنا،
+/// ومفتاح جوجل الحقيقي مبيسبش السيرفر أبداً.
+class LivePage extends StatefulWidget {
+  final String? appToken;
+  final String? jwt;
+  final LiveTokenService? tokenService;
+  const LivePage({super.key, this.appToken, this.jwt, this.tokenService});
+  @override
+  State<LivePage> createState() => _LivePageState();
+}
+
+enum _Ui { connecting, listening, speaking, reconnecting, failed }
+
+class _LivePageState extends State<LivePage> {
+  late final LiveTokenService _tokens;
+  LiveSession? _session;
+  final _rec = AudioRecorder();
+  final _player = PcmPlayer();
+  StreamSubscription<Uint8List>? _mic;
+  StreamSubscription<Uint8List>? _audioSub;
+  StreamSubscription<LiveState>? _stateSub;
+  StreamSubscription<String>? _userSub;
+  StreamSubscription<String>? _irisSub;
+
+  _Ui _ui = _Ui.connecting;
+  String _hint = 'بجهز المايك…';
+  String _userLine = '';
+  String _irisLine = '';
+  String? _error;
+  Duration? _latency;
+  double _level = 0;
+  bool _muted = false;
+  bool _speaking = false;
+  DateTime? _lastLoud;
+  bool _speechSeen = false;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tokens = widget.tokenService ??
+        LiveTokenService(appToken: widget.appToken, jwt: widget.jwt);
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      setState(() {
+        _ui = _Ui.connecting;
+        _hint = 'بفتح جلسة جديدة…';
+        _error = null;
+      });
+      final token = await _tokens.mint();
+      if (!mounted) return;
+      final s = LiveSession(token: token.name);
+      _session = s;
+      _stateSub = s.states.listen(_onState);
+      _audioSub = s.audio.listen((chunk) {
+        _player.add(chunk);
+      });
+      _userSub = s.userText.listen((t) => setState(() => _userLine = t));
+      _irisSub = s.irisText.listen((t) => setState(() => _irisLine = t));
+      await s.start();
+      await _startMic();
+    } catch (e) {
+      _fail('مش قادر أبدأ: $e');
+    }
+  }
+
+  Future<void> _startMic() async {
+    if (await _rec.hasPermission() != true) {
+      _fail('محتاج إذن المايك عشان نتكلم.');
+      return;
+    }
+    final stream = await _rec.startStream(const RecordConfig(
+      encoder: AudioEncoder.pcm16bits,
+      sampleRate: 16000,
+      numChannels: 1,
+    ));
+    _mic = stream.listen(_onPcm);
+  }
+
+  void _onPcm(Uint8List data) {
+    final s = _session;
+    if (s == null || _closing) return;
+    final rms = _rms(data);
+    if (mounted) setState(() => _level = rms);
+    // نص سمع بس لما آيريس بتتكلم: بنسكت المايك عشان ميتكلمش على نفسه.
+    if (_speaking || _muted) return;
+    s.sendPcm(data);
+    final now = DateTime.now();
+    if (rms > 700) {
+      _speechSeen = true;
+      _lastLoud = now;
+    } else if (_speechSeen && _lastLoud != null && now.difference(_lastLoud!).inMilliseconds > 700) {
+      // المستخدم خلّص كلامه
+      _speechSeen = false;
+      _lastLoud = null;
+      s.endSpeech();
+      if (mounted) setState(() => _hint = 'بسمعك… بفكر');
+    }
+  }
+
+  static double _rms(Uint8List pcm) {
+    if (pcm.lengthInBytes < 4) return 0;
+    final d = ByteData.sublistView(pcm);
+    var sum = 0.0;
+    final n = pcm.lengthInBytes ~/ 2;
+    for (var i = 0; i < n; i++) {
+      final v = d.getInt16(i * 2, Endian.little) / 32768.0;
+      sum += v * v;
+    }
+    return math.sqrt(sum / n) * 32768;
+  }
+
+  void _onState(LiveState s) {
+    if (!mounted) return;
+    switch (s) {
+      case LiveState.connecting:
+        setState(() {
+          _ui = _Ui.reconnecting;
+          _hint = 'بستأنف الجلسة…';
+        });
+        break;
+      case LiveState.ready:
+        setState(() {
+          _ui = _Ui.listening;
+          _hint = 'اتكلم عادي، أنا سامعك';
+          _speaking = false;
+        });
+        break;
+      case LiveState.speaking:
+        setState(() {
+          _ui = _Ui.speaking;
+          _hint = 'بتكلم…';
+          _speaking = true;
+        });
+        break;
+      case LiveState.failed:
+        _recover();
+        break;
+      case LiveState.closed:
+      case LiveState.idle:
+        break;
+    }
+  }
+
+  /// الاتصال بيقطع كل حوالي ١٠ دقايق. بنطلب توكن جديد (التوكن بيشتغل مرة واحدة)
+  /// وبنستأنف بنفس الـ handle عشان الكلام اللي فات ميتنسيش.
+  Future<void> _recover() async {
+    if (_closing) return;
+    setState(() {
+      _ui = _Ui.reconnecting;
+      _hint = 'النت قطع، بحاول أرجع…';
+    });
+    for (var attempt = 0; attempt < 3 && !_closing; attempt++) {
+      await Future<void>.delayed(Duration(milliseconds: 600 * (attempt + 1)));
+      try {
+        final token = await _tokens.mint();
+        final old = _session;
+        final s = LiveSession(token: token.name);
+        _session = s;
+        await _stateSub?.cancel();
+        await _audioSub?.cancel();
+        await _userSub?.cancel();
+        await _irisSub?.cancel();
+        await old?.close();
+        _stateSub = s.states.listen(_onState);
+        _audioSub = s.audio.listen(_player.add);
+        _userSub = s.userText.listen((t) => setState(() => _userLine = t));
+        _irisSub = s.irisText.listen((t) => setState(() => _irisLine = t));
+        await s.start();
+        return;
+      } catch (_) {
+        continue;
+      }
+    }
+    _fail('مش قادر أرجع للجلسة. جرّب تخرج وتدخل تاني.');
+  }
+
+  void _fail(String m) {
+    if (!mounted) return;
+    setState(() {
+      _ui = _Ui.failed;
+      _error = m;
+      _hint = 'وقفت';
+    });
+  }
+
+  Future<void> _toggleMute() async {
+    setState(() => _muted = !_muted);
+  }
+
+  Future<void> _close() async {
+    _closing = true;
+    await _mic?.cancel();
+    await _rec.stop();
+    await _rec.dispose();
+    await _audioSub?.cancel();
+    await _stateSub?.cancel();
+    await _userSub?.cancel();
+    await _irisSub?.cancel();
+    await _session?.close();
+    await _player.dispose();
+    if (mounted) Navigator.of(context).maybePop();
+  }
+
+  @override
+  void dispose() {
+    _closing = true;
+    _mic?.cancel();
+    _rec.dispose();
+    _session?.close();
+    _player.dispose();
+    _tokens.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lat = _session?.firstAudioLatency;
+    if (lat != null) _latency = lat;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: _bg,
+        body: SafeArea(
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+              child: Row(children: [
+                IconButton(
+                  key: const Key('live_back'),
+                  icon: const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white70, size: 20),
+                  onPressed: _close,
+                ),
+                const Spacer(),
+                Column(children: [
+                  const Text('وضع الكلام',
+                      style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: _ui == _Ui.failed
+                            ? const Color(0xFFE05A5A)
+                            : _ui == _Ui.reconnecting
+                                ? const Color(0xFFE0B45A)
+                                : const Color(0xFF6FCF97),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(_uiLabel(), style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  ]),
+                ]),
+                const Spacer(),
+                const SizedBox(width: 40),
+              ]),
+            ),
+            const SizedBox(height: 18),
+            Expanded(
+              child: Center(
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  SizedBox(
+                    width: 240,
+                    height: 240,
+                    child: Stack(alignment: Alignment.center, children: [
+                      _ring(236, 0.10),
+                      _ring(178, 0.06 + (_level / 32768) * 0.10),
+                      _ring(124, 0.14 + (_level / 32768) * 0.16),
+                      Container(
+                        width: 84,
+                        height: 84,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _muted ? const Color(0xFF3A4652) : _accent,
+                        ),
+                        child: Icon(_muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                            color: const Color(0xFF0B141C), size: 40),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 18),
+                  _wave(),
+                  const SizedBox(height: 12),
+                  Text(_hint,
+                      key: const Key('live_hint'),
+                      style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                  if (_latency != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('آخر رد: ${_latency!.inMilliseconds} مللي ثانية',
+                          key: const Key('live_latency'),
+                          style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                    ),
+                ]),
+              ),
+            ),
+            if (_userLine.isNotEmpty || _irisLine.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(16)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (_userLine.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                            color: const Color(0xFF1E2B38), borderRadius: BorderRadius.circular(14)),
+                        child: Text(_userLine,
+                            key: const Key('live_user'),
+                            style: const TextStyle(color: Colors.white, fontSize: 14)),
+                      ),
+                    ),
+                  if (_irisLine.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                            color: _accent.withOpacity(0.18), borderRadius: BorderRadius.circular(14)),
+                        child: Text(_irisLine,
+                            key: const Key('live_iris'),
+                            style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.5)),
+                      ),
+                    ),
+                  ],
+                ]),
+              ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                child: Text(_error!,
+                    key: const Key('live_error'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Color(0xFFFFB4A9), fontSize: 12.5, height: 1.5)),
+              ),
+            const SizedBox(height: 12),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              _round(Icons.mic_off_rounded, 'اسكتني', _toggleMute,
+                  key: 'live_mute', active: _muted),
+              _round(Icons.volume_up_rounded, 'الصوت', () {}, key: 'live_vol'),
+              _round(Icons.keyboard_alt_outlined, 'اكتب', () => Navigator.of(context).maybePop(),
+                  key: 'live_type'),
+              _round(Icons.call_end_rounded, 'اقفل', _close, key: 'live_end', danger: true),
+            ]),
+            const SizedBox(height: 10),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: Text('الصوت من Gemini Live · النسخة المجانية: جوجل ممكن تستخدم الكلام لتحسين خدماتها',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white38, fontSize: 10.5, height: 1.5)),
+            ),
+            const SizedBox(height: 10),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  String _uiLabel() {
+    switch (_ui) {
+      case _Ui.connecting:
+        return 'بجهز…';
+      case _Ui.listening:
+        return 'متصل · بيسمعك';
+      case _Ui.speaking:
+        return 'متصل · بيتكلم';
+      case _Ui.reconnecting:
+        return 'بيرجع…';
+      case _Ui.failed:
+        return 'وقف';
+    }
+  }
+
+  Widget _ring(double size, double alpha) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: size > 200 ? Colors.transparent : _accent.withOpacity(alpha.clamp(0.0, 0.5)),
+          border: size > 200 ? Border.all(color: _accent.withOpacity(0.10), width: 1.5) : null,
+        ),
+      );
+
+  Widget _wave() {
+    final lvl = (_level / 32768).clamp(0.0, 1.0);
+    const base = [10.0, 18.0, 26.0, 34.0, 22.0, 40.0, 28.0, 16.0, 24.0, 12.0];
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (final h in base)
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: 4,
+            height: 6 + h * (0.35 + lvl),
+            decoration: BoxDecoration(
+                color: _accent.withOpacity(0.85), borderRadius: BorderRadius.circular(3)),
+          ),
+      ],
+    );
+  }
+
+  Widget _round(IconData icon, String label, VoidCallback tap,
+      {required String key, bool danger = false, bool active = false}) {
+    final c = danger
+        ? const Color(0xFFE05A5A)
+        : active
+            ? _accent
+            : const Color(0xFF1E2B38);
+    return Column(children: [
+      InkWell(
+        key: Key(key),
+        onTap: tap,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+          child: Icon(icon, color: danger || active ? Colors.white : _accent, size: 24),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text(label, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+    ]);
+  }
+}
