@@ -1,6 +1,6 @@
 name: iris_app
 description: I.R.I.S - Infinity Retinal Intelligence System
-version: 3.10.5+28
+version: 3.10.6+29
 environment:
   sdk: '>=3.0.0 <4.0.0'
 dependencies:
@@ -11,6 +11,7 @@ dependencies:
   flutter_tts: 4.1.0
   speech_to_text: ^7.0.0
   http: ^1.1.0
+  web_socket_channel: ^3.0.1
   sqflite: ^2.3.0
   path: ^1.8.3
   provider: ^6.1.1
