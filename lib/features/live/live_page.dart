@@ -5,8 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 
+import '../../core/services/chat_service.dart' show kAppToken;
+import '../../core/services/emotion.dart';
 import '../../core/services/live_service.dart';
 import '../../core/services/live_token.dart';
+import '../ui/iris_face_view.dart';
 import 'pcm_player.dart';
 
 const _bg = Color(0xFF0B141C);
@@ -55,8 +58,11 @@ class _LivePageState extends State<LivePage> {
   @override
   void initState() {
     super.initState();
+    // توكن التطبيق لازم يتبعت مع الطلب، وإلا السيرفر بيرد 401 wrong_token.
+    // بناخده من الـ --dart-define زي ما الشات بيعمل بالظبط.
+    final appTok = widget.appToken ?? (kAppToken.isEmpty ? null : kAppToken);
     _tokens = widget.tokenService ??
-        LiveTokenService(appToken: widget.appToken, jwt: widget.jwt);
+        LiveTokenService(appToken: appTok, jwt: widget.jwt);
     _start();
   }
 
@@ -281,7 +287,7 @@ class _LivePageState extends State<LivePage> {
                 ),
                 const Spacer(),
                 Column(children: [
-                  const Text('وضع الكلام',
+                  const Text('وضع اللايف',
                       style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Row(mainAxisSize: MainAxisSize.min, children: [
@@ -316,15 +322,15 @@ class _LivePageState extends State<LivePage> {
                       _ring(236, 0.10),
                       _ring(178, 0.06 + (_level / 32768) * 0.10),
                       _ring(124, 0.14 + (_level / 32768) * 0.16),
-                      Container(
-                        width: 84,
-                        height: 84,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _muted ? const Color(0xFF3A4652) : _accent,
-                        ),
-                        child: Icon(_muted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                            color: const Color(0xFF0B141C), size: 40),
+                      // وش آيرس (السحابة) في النص بدل أيقونة المايك.
+                      // بيتحرك لما هو بيتكلم، عشان يحس إنها بتسمعه.
+                      IrisFaceView(
+                        key: const Key('live_face'),
+                        size: 96 + (_level.clamp(0.0, 8000.0) / 8000.0) * 14,
+                        talk: _ui == _Ui.speaking || (!_muted && _level > 600),
+                        emotion: _ui == _Ui.speaking
+                            ? IrisEmotion.happy
+                            : (_muted ? IrisEmotion.neutral : IrisEmotion.happy),
                       ),
                     ]),
                   ),
