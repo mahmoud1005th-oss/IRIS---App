@@ -54,6 +54,11 @@ class _LivePageState extends State<LivePage> {
   bool _speechSeen = false;
   bool _closing = false;
   String? _lastClose;
+  int _pcmCount = 0;
+  DateTime _lastPcmAt = DateTime.now();
+  Timer? _micWatch;
+  int _micRestarts = 0;
+  DateTime? _speakingSince;
 
   @override
   void initState() {
@@ -109,14 +114,52 @@ class _LivePageState extends State<LivePage> {
       _mic = stream.listen(_onPcm);
     } catch (e) {
       _fail('مش قادر أفتح المايك: $e');
+      return;
     }
+    _startMicWatch();
+  }
+
+  /// مراقب المايك: لو الصوت وقف يوصل (أندرويد بيسحب جلسة الصوت وقت التشغيل)
+  /// بنعيد تشغيل المسجل بدل ما المستخدم يفضل يتكلم ومحدش سامع.
+  void _startMicWatch() {
+    _micWatch?.cancel();
+    _micWatch = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (_closing || _muted || _ui == _Ui.failed) return;
+      final quiet = DateTime.now().difference(_lastPcmAt).inSeconds;
+      if (quiet >= 3 && _micRestarts < 30) {
+        _micRestarts++;
+        _restartMic();
+      }
+    });
+  }
+
+  Future<void> _restartMic() async {
+    try {
+      await _mic?.cancel();
+      await _rec.stop();
+      final stream = await _rec.startStream(const RecordConfig(
+        encoder: AudioEncoder.pcm16bits,
+        sampleRate: 16000,
+        numChannels: 1,
+      ));
+      _mic = stream.listen(_onPcm);
+      _lastPcmAt = DateTime.now();
+    } catch (_) {}
   }
 
   void _onPcm(Uint8List data) {
     final s = _session;
     if (s == null || _closing) return;
+    _pcmCount++;
+    _lastPcmAt = DateTime.now();
     final rms = _rms(data);
     if (mounted) setState(() => _level = rms);
+    // لو الحالة علّقت على «بتتكلم» ومفيش turnComplete وصل، منسيبش المايك مقفول.
+    final since = _speakingSince;
+    if (_speaking && since != null && DateTime.now().difference(since).inSeconds > 12) {
+      _speaking = false;
+      _speakingSince = null;
+    }
     // نص سمع بس لما آيريس بتتكلم: بنسكت المايك عشان ميتكلمش على نفسه.
     if (_speaking || _muted) return;
     s.sendPcm(data);
@@ -155,6 +198,7 @@ class _LivePageState extends State<LivePage> {
         });
         break;
       case LiveState.ready:
+        _speakingSince = null;
         setState(() {
           _ui = _Ui.listening;
           _hint = 'اتكلم عادي، أنا سامعك';
@@ -162,6 +206,7 @@ class _LivePageState extends State<LivePage> {
         });
         break;
       case LiveState.speaking:
+        _speakingSince ??= DateTime.now();
         setState(() {
           _ui = _Ui.speaking;
           _hint = 'بتكلم…';
@@ -244,6 +289,7 @@ class _LivePageState extends State<LivePage> {
 
   Future<void> _close() async {
     _closing = true;
+    _micWatch?.cancel();
     await _mic?.cancel();
     await _rec.stop();
     await _rec.dispose();
@@ -259,6 +305,7 @@ class _LivePageState extends State<LivePage> {
   @override
   void dispose() {
     _closing = true;
+    _micWatch?.cancel();
     _mic?.cancel();
     _rec.dispose();
     _session?.close();
@@ -340,6 +387,10 @@ class _LivePageState extends State<LivePage> {
                   Text(_hint,
                       key: const Key('live_hint'),
                       style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                  const SizedBox(height: 6),
+                  Text('المايك: $_pcmCount · ${_level > 600 ? "بيسمع صوت" : "ساكت"}',
+                      key: const Key('live_mic'),
+                      style: const TextStyle(color: Colors.white30, fontSize: 10.5)),
                   if (_latency != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
