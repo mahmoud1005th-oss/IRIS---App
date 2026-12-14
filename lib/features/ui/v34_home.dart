@@ -1651,27 +1651,10 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     _toBottom();
   }
 
+  // زرار المايك اللي في الشات بيفتح شاشة وضع الكلام الحقيقية.
+  // قبل كده كان بيفتح LiveView، وده كان شكل بس وبيقول عن نفسه إنه مش متوصل.
   void _toggleLive() {
-    if (_liveOn) {
-      _liveTimer?.cancel();
-      _pulse.stop();
-      final d = _liveSec;
-      setState(() {
-        _liveOn = false;
-        _msgs.add(_Msg(
-            'انتهت المحادثة المباشرة · ${d ~/ 60}:${(d % 60).toString().padLeft(2, '0')}',
-            false));
-      });
-      _toBottom();
-    } else {
-      setState(() {
-        _liveOn = true;
-        _liveSec = 0;
-      });
-      _pulse.repeat();
-      _liveTimer = Timer.periodic(
-          const Duration(seconds: 1), (_) => setState(() => _liveSec++));
-    }
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const LivePage()));
   }
 
   void _onMenu(String t) {
