@@ -50,6 +50,7 @@ class _LivePageState extends State<LivePage> {
   DateTime? _lastLoud;
   bool _speechSeen = false;
   bool _closing = false;
+  String? _lastClose;
 
   @override
   void initState() {
@@ -63,9 +64,18 @@ class _LivePageState extends State<LivePage> {
     try {
       setState(() {
         _ui = _Ui.connecting;
-        _hint = 'بفتح جلسة جديدة…';
+        _hint = 'بجهز المايك…';
         _error = null;
       });
+      // إذن المايك الأول: record بيسأل المستخدم فعلاً هنا لو مش ممنوح.
+      // لازم قبل فتح الجلسة، عشان الجلسة متقعدش مفتوحة من غير صوت وهي بتستنى الإذن.
+      final allowed = await _rec.hasPermission();
+      if (!mounted) return;
+      if (!allowed) {
+        _fail('محتاج إذن المايك عشان نتكلم. الإعدادات ← التطبيقات ← I.R.I.S ← الأذونات ← المايك، وبعدها دوس جرّب تاني.');
+        return;
+      }
+      setState(() => _hint = 'بفتح جلسة جديدة…');
       final token = await _tokens.mint();
       if (!mounted) return;
       final s = LiveSession(token: token.name);
@@ -84,16 +94,16 @@ class _LivePageState extends State<LivePage> {
   }
 
   Future<void> _startMic() async {
-    if (await _rec.hasPermission() != true) {
-      _fail('محتاج إذن المايك عشان نتكلم.');
-      return;
+    try {
+      final stream = await _rec.startStream(const RecordConfig(
+        encoder: AudioEncoder.pcm16bits,
+        sampleRate: 16000,
+        numChannels: 1,
+      ));
+      _mic = stream.listen(_onPcm);
+    } catch (e) {
+      _fail('مش قادر أفتح المايك: $e');
     }
-    final stream = await _rec.startStream(const RecordConfig(
-      encoder: AudioEncoder.pcm16bits,
-      sampleRate: 16000,
-      numChannels: 1,
-    ));
-    _mic = stream.listen(_onPcm);
   }
 
   void _onPcm(Uint8List data) {
@@ -153,6 +163,8 @@ class _LivePageState extends State<LivePage> {
         });
         break;
       case LiveState.failed:
+        final why = _session?.lastError;
+        if (why != null && why.isNotEmpty) _lastClose = why;
         _recover();
         break;
       case LiveState.closed:
@@ -196,11 +208,28 @@ class _LivePageState extends State<LivePage> {
 
   void _fail(String m) {
     if (!mounted) return;
+    final extra = (_lastClose == null || _lastClose!.isEmpty) ? '' : '\nالسبب من السيرفر: $_lastClose';
     setState(() {
       _ui = _Ui.failed;
-      _error = m;
+      _error = '$m$extra';
       _hint = 'وقفت';
     });
+  }
+
+  Future<void> _restart() async {
+    await _mic?.cancel();
+    try {
+      await _rec.stop();
+    } catch (_) {}
+    await _stateSub?.cancel();
+    await _audioSub?.cancel();
+    await _userSub?.cancel();
+    await _irisSub?.cancel();
+    await _session?.close();
+    _session = null;
+    _lastClose = null;
+    if (!mounted) return;
+    await _start();
   }
 
   Future<void> _toggleMute() async {
@@ -352,10 +381,17 @@ class _LivePageState extends State<LivePage> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-                child: Text(_error!,
-                    key: const Key('live_error'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xFFFFB4A9), fontSize: 12.5, height: 1.5)),
+                child: Column(children: [
+                  Text(_error!,
+                      key: const Key('live_error'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xFFFFB4A9), fontSize: 12.5, height: 1.5)),
+                  TextButton(
+                    key: const Key('live_retry'),
+                    onPressed: _restart,
+                    child: const Text('جرّب تاني', style: TextStyle(color: _accent, fontSize: 13)),
+                  ),
+                ]),
               ),
             const SizedBox(height: 12),
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
