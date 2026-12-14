@@ -54,6 +54,9 @@ abstract class LiveTransport {
   Stream<String> get incoming;
   void send(String data);
   Future<void> close();
+
+  /// كود وسبب قفل الاتصال — بنعرضهم للمستخدم عشان نعرف السبب بدل التخمين.
+  String? get closeInfo => null;
 }
 
 class WebSocketTransport implements LiveTransport {
@@ -67,6 +70,15 @@ class WebSocketTransport implements LiveTransport {
   void send(String data) => _ch.sink.add(data);
   @override
   Future<void> close() => _ch.sink.close();
+
+  @override
+  String? get closeInfo {
+    final c = _ch.closeCode;
+    final r = _ch.closeReason;
+    if (c == null && (r == null || r.isEmpty)) return null;
+    final rs = (r == null || r.isEmpty) ? '' : ' reason=$r';
+    return 'code=$c$rs';
+  }
 }
 
 enum LiveState { idle, connecting, ready, speaking, closed, failed }
@@ -89,6 +101,8 @@ class LiveSession {
   LiveState _state = LiveState.idle;
   String? _resumeHandle;
   DateTime? _speechEndedAt;
+  String? _lastError;
+  String? get lastError => _lastError;
   Duration? _firstAudioLatency;
   final List<Uint8List> _audio = [];
   final _audioCtrl = StreamController<Uint8List>.broadcast();
@@ -166,6 +180,11 @@ class LiveSession {
     if (upd is Map && upd['newHandle'] is String) {
       _resumeHandle = upd['newHandle'] as String;
     }
+    final err = msg['error'];
+    if (err != null) {
+      final t = jsonEncode(err);
+      _lastError = t.length > 300 ? t.substring(0, 300) : t;
+    }
     final goAway = msg['goAway'];
     if (goAway is Map) {
       // الجلسة هتقفل قريب — منسيبش المستخدم يكتشف ده لوحده.
@@ -209,6 +228,8 @@ class LiveSession {
 
   void _fail(String reason) {
     if (_state == LiveState.closed) return;
+    final ci = _t?.closeInfo;
+    _lastError = ci == null ? reason : '$reason ($ci)';
     _set(LiveState.failed);
   }
 
