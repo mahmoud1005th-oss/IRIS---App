@@ -1664,7 +1664,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
     if (t.contains('Promo')) page = PromoPage(country: _country);
     if (t == 'تركيز الطاقة') page = const SportsPage();
     if (t == 'وضع الطالب') page = StudentPage(name: _name);
-    if (t == 'وضع الكلام') page = const LivePage();
+    if (t == 'وضع الكلام' || t == 'وضع اللايف') page = const LivePage();
     if (page != null) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => page!));
     } else {
