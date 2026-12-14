@@ -149,7 +149,7 @@ class LiveSession {
   }
 
   void sendPcm(Uint8List pcm16) {
-    if (_state != LiveState.ready && _state != LiveState.speaking) return;
+    if (_state == LiveState.closed || _state == LiveState.failed) return;
     _t?.send(jsonEncode({
       'realtimeInput': {
         'audio': {'data': base64Encode(pcm16), 'mimeType': 'audio/pcm;rate=16000'}
@@ -160,9 +160,6 @@ class LiveSession {
   /// المستخدم خلّص كلامه — من هنا بنقيس أول صوت راجع.
   void endSpeech() {
     _speechEndedAt = DateTime.now();
-    _t?.send(jsonEncode({
-      'realtimeInput': {'audioStreamEnd': true}
-    }));
   }
 
   void _onData(String raw) {
