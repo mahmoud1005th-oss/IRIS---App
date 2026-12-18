@@ -5,9 +5,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../core/services/chat_service.dart' show kAppToken;
 import '../../core/services/emotion.dart';
 import '../../core/services/live_service.dart';
+import '../../core/services/voice_service.dart';
 import '../../core/services/live_token.dart';
 import '../ui/iris_face_view.dart';
 import 'pcm_player.dart';
@@ -54,6 +57,7 @@ class _LivePageState extends State<LivePage> {
   bool _speechSeen = false;
   bool _closing = false;
   String? _lastClose;
+  String? _voice;
   int _pcmCount = 0;
   DateTime _lastPcmAt = DateTime.now();
   Timer? _micWatch;
@@ -87,9 +91,19 @@ class _LivePageState extends State<LivePage> {
         return;
       }
       setState(() => _hint = 'بفتح جلسة جديدة…');
-      final token = await _tokens.mint();
+      // الصوت بيتبع الجنس اللي اختاره في التسجيل (وبعد تعديل البروفايل)،
+      // ولو اختار صوت معيّن بنفسه بنحترمه.
+      if (_voice == null) {
+        String gender = 'male';
+        try {
+          final sp = await SharedPreferences.getInstance();
+          gender = sp.getString('iris_gender') ?? 'male';
+        } catch (_) {}
+        _voice = await VoiceService.selected(gender: gender);
+      }
+      final token = await _tokens.mint(voice: _voice);
       if (!mounted) return;
-      final s = LiveSession(token: token.name);
+      final s = LiveSession(token: token.name, config: LiveConfig(voiceName: _voice));
       _session = s;
       _stateSub = s.states.listen(_onState);
       _audioSub = s.audio.listen((chunk) {
@@ -288,6 +302,40 @@ class _LivePageState extends State<LivePage> {
     await _start();
   }
 
+  /// اختيار صوت آيريس من قايمة أصوات جوجل (اللي بتشتغل فعلاً على اللايف).
+  Future<void> _pickVoice() async {
+    final cur = _voice ?? await VoiceService.selected();
+    if (!mounted) return;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF141F2A),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: ListView(shrinkWrap: true, children: [
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('صوت آيريس',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+            ),
+            for (final v in kIrisVoices)
+              ListTile(
+                key: Key('voice_' + v.id),
+                title: Text(v.label, style: const TextStyle(color: Colors.white)),
+                subtitle: Text(v.desc, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                trailing: v.id == cur ? const Icon(Icons.check, color: _accent) : null,
+                onTap: () => Navigator.pop(ctx, v.id),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    await VoiceService.select(chosen);
+    setState(() => _voice = chosen);
+    await _restart();
+  }
+
   Future<void> _toggleMute() async {
     setState(() => _muted = !_muted);
   }
@@ -459,7 +507,7 @@ class _LivePageState extends State<LivePage> {
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
               _round(Icons.mic_off_rounded, 'اسكتني', _toggleMute,
                   key: 'live_mute', active: _muted),
-              _round(Icons.volume_up_rounded, 'الصوت', () {}, key: 'live_vol'),
+              _round(Icons.volume_up_rounded, 'الصوت', _pickVoice, key: 'live_vol'),
               _round(Icons.keyboard_alt_outlined, 'اكتب', () => Navigator.of(context).maybePop(),
                   key: 'live_type'),
               _round(Icons.call_end_rounded, 'اقفل', _close, key: 'live_end', danger: true),
