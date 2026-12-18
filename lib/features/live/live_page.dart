@@ -156,12 +156,17 @@ class _LivePageState extends State<LivePage> {
     if (mounted) setState(() => _level = rms);
     // لو الحالة علّقت على «بتتكلم» ومفيش turnComplete وصل، منسيبش المايك مقفول.
     final since = _speakingSince;
-    if (_speaking && since != null && DateTime.now().difference(since).inSeconds > 12) {
+    if (_speaking && !_player.busy) {
+      // الصوت خلص طلوع من السماعة، نقدر نسمع تاني.
+      _speaking = false;
+      _speakingSince = null;
+    } else if (_speaking && since != null && DateTime.now().difference(since).inSeconds > 12) {
       _speaking = false;
       _speakingSince = null;
     }
     // نص سمع بس لما آيريس بتتكلم: بنسكت المايك عشان ميتكلمش على نفسه.
-    if (_speaking || _muted) return;
+    // بنسكت المايك طول ما هي بتتكلم أو طول ما في صوت لسه بيطلع من السماعة.
+    if (_muted || _speaking || _player.busy) return;
     s.sendPcm(data);
     final now = DateTime.now();
     if (rms > 700) {
