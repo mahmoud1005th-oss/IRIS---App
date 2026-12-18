@@ -16,7 +16,9 @@ class LiveConfig {
   final String languageCode;
   final String systemInstruction;
   final bool transcribe;
+  final String? voiceName;
   const LiveConfig({
+    this.voiceName,
     this.model = 'models/gemini-4-live',
     this.languageCode = 'ar-EG',
     this.systemInstruction =
@@ -35,7 +37,13 @@ class LiveConfig {
           'model': model,
           'generationConfig': {
             'responseModalities': ['AUDIO'],
-            'speechConfig': {'languageCode': languageCode},
+            'speechConfig': {
+              'languageCode': languageCode,
+              if (voiceName != null && voiceName!.isNotEmpty)
+                'voiceConfig': {
+                  'prebuiltVoiceConfig': {'voiceName': voiceName}
+                },
+            },
           },
           'systemInstruction': {
             'parts': [
