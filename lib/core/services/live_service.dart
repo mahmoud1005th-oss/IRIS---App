@@ -219,7 +219,7 @@ class LiveSession {
           }
         }
       }
-      if (sc['turnComplete'] == true) _set(LiveState.ready);
+      if (sc['generationComplete'] == true || sc['turnComplete'] == true) _set(LiveState.ready);
     }
   }
 
