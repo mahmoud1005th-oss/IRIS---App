@@ -40,7 +40,11 @@ class LiveTokenService {
   })  : endpoint = endpoint ?? defaultEndpoint,
         _client = client ?? http.Client();
 
-  Future<LiveToken> mint({Duration timeout = const Duration(seconds: 20)}) async {
+  Future<LiveToken> mint({Duration timeout = const Duration(seconds: 20), String? voice}) async {
+    // الصوت بيتحدد وقت إصدار التوكن، لأن إعداد التوكن هو اللي بيحكم الجلسة.
+    final url = (voice == null || voice.isEmpty)
+        ? endpoint
+        : endpoint.replace(queryParameters: <String, String>{...endpoint.queryParameters, 'voice': voice});
     final headers = <String, String>{
       'Content-Type': 'application/json',
       if (appToken != null) 'X-IRIS-Token': appToken!,
@@ -48,7 +52,7 @@ class LiveTokenService {
     };
     http.Response r;
     try {
-      r = await _client.post(endpoint, headers: headers, body: '{}').timeout(timeout);
+      r = await _client.post(url, headers: headers, body: '{}').timeout(timeout);
     } catch (e) {
       throw LiveTokenError('network: $e');
     }
