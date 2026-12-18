@@ -1,90 +1,72 @@
-import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:audioplayers/audioplayers.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:flutter_pcm_sound/flutter_pcm_sound.dart';
 
-/// بيشغّل PCM16 اللي جاي من جوجل على دفعات.
-/// جوجل بتبعت الصوت خام (24000 هرتز، قناة واحدة)، فبنلفّه WAV صغير ونشغّله
-/// بالترتيب. مش مثالي زي التشغيل المتصل، بس بيستخدم مكتبة موجودة في التطبيق
-/// أصلاً ومن غير ما نزوّد اعتماديات جديدة.
+/// بيشغّل الصوت اللي جاي من جوجل كستريم واحد متصل.
+///
+/// قبل كده كنا بنكتب كل قطعة صوت في ملف WAV لوحدها ونشغّلها بمشغّل جديد،
+/// فكان بيحصل فجوة صغيرة بين كل قطعة والتانية — 31 قطعة في الرد الواحد يعني
+/// 31 فجوة، وده اللي كان بيخلي الصوت يطلع متقطع زي خط نت وحش.
+/// دلوقتي بنغذّي عيّنات PCM مباشرة في مخزن صوت واحد متصل.
 class PcmPlayer {
   static const int sampleRate = 24000;
-  final _player = AudioPlayer();
-  final _queue = <Uint8List>[];
-  bool _busy = false;
-  int _seq = 0;
+  final _queue = <List<int>>[];
+  bool _ready = false;
+  bool _playing = false;
   bool _closed = false;
+
+  /// المايك لازم يفضل مقفول طول ما في صوت لسه بيطلع، مش بس لما السيرفر يقول
+  /// إن الدور خلص. غير كده السماعة بترجع لسمع نفسها والجلسة بتتلغبط.
+  bool get busy => _playing;
+
+  Future<void> _ensure() async {
+    if (_ready || _closed) return;
+    await FlutterPcmSound.setup(sampleRate: sampleRate, channelCount: 1);
+    FlutterPcmSound.setFeedThreshold(sampleRate ~/ 2);
+    FlutterPcmSound.setFeedCallback((remaining) {
+      final next = _queue.isEmpty ? null : _queue.removeAt(0);
+      if (next != null) {
+        FlutterPcmSound.feed(PcmArrayInt16.fromList(next));
+      } else if (remaining == 0) {
+        _playing = false;
+      }
+    });
+    _ready = true;
+  }
 
   Future<void> add(Uint8List pcm) async {
     if (_closed) return;
-    _queue.add(pcm);
-    if (!_busy) await _drain();
-  }
-
-  Future<void> _drain() async {
-    _busy = true;
-    while (_queue.isNotEmpty && !_closed) {
-      final chunk = _queue.removeAt(0);
-      try {
-        final f = await _writeWav(chunk);
-        await _player.play(DeviceFileSource(f.path));
-        await _player.onPlayerComplete.first.timeout(
-          const Duration(seconds: 20),
-          onTimeout: () {},
-        );
-      } catch (_) {
-        // chunk واحد بايظ مينفعش يوقف الجلسة
-      }
+    await _ensure();
+    _queue.add(_toSamples(pcm));
+    if (!_playing) {
+      _playing = true;
+      // start() بينادي الـ callback اللي بيسحب من الطابور ويغذّي الصوت،
+      // فالصوت بيمشي كستريم واحد متصل من غير أي إعادة تشغيل.
+      FlutterPcmSound.start();
     }
-    _busy = false;
   }
 
-  Future<File> _writeWav(Uint8List pcm) async {
-    final dir = await getTemporaryDirectory();
-    final f = File('${dir.path}/iris_live_${_seq++}.wav');
-    final header = _wavHeader(pcm.lengthInBytes);
-    await f.writeAsBytes([...header, ...pcm], flush: true);
-    return f;
-  }
-
-  static Uint8List _wavHeader(int dataLen) {
-    final b = ByteData(44);
-    void s(int o, String v) {
-      for (var i = 0; i < v.length; i++) {
-        b.setUint8(o + i, v.codeUnitAt(i));
-      }
+  static List<int> _toSamples(Uint8List bytes) {
+    final d = ByteData.sublistView(bytes);
+    final n = bytes.lengthInBytes ~/ 2;
+    final out = List<int>.filled(n, 0);
+    for (var i = 0; i < n; i++) {
+      out[i] = d.getInt16(i * 2, Endian.little);
     }
-
-    s(0, 'RIFF');
-    b.setUint32(4, 36 + dataLen, Endian.little);
-    s(8, 'WAVE');
-    s(12, 'fmt ');
-    b.setUint32(16, 16, Endian.little);
-    b.setUint16(20, 1, Endian.little); // PCM
-    b.setUint16(22, 1, Endian.little); // mono
-    b.setUint32(24, sampleRate, Endian.little);
-    b.setUint32(28, sampleRate * 2, Endian.little);
-    b.setUint16(32, 2, Endian.little);
-    b.setUint16(34, 16, Endian.little);
-    s(36, 'data');
-    b.setUint32(40, dataLen, Endian.little);
-    return b.buffer.asUint8List();
+    return out;
   }
 
   Future<void> clear() async {
     _queue.clear();
-    try {
-      await _player.stop();
-    } catch (_) {}
+    _playing = false;
   }
 
   Future<void> dispose() async {
     _closed = true;
     _queue.clear();
+    _playing = false;
     try {
-      await _player.dispose();
+      await FlutterPcmSound.release();
     } catch (_) {}
   }
 }
