@@ -1,0 +1,58 @@
+name: Desktop (Linux + Windows)
+on:
+  workflow_dispatch:
+jobs:
+  linux:
+    name: Linux desktop build + screenshot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+      - name: System deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev xvfb imagemagick
+      - name: Enable linux desktop
+        run: flutter config --enable-linux-desktop
+      - name: Build linux release
+        run: flutter build linux --release
+      - name: Run under virtual display and screenshot
+        run: |
+          set -x
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1440x900x24 &
+          sleep 3
+          ./build/linux/x64/release/bundle/iris_app &
+          APP=$!
+          sleep 20
+          import -window root /tmp/desktop_main.png || xwd -root -silent | convert xwd:- /tmp/desktop_main.png
+          sleep 1
+          kill $APP || true
+          ls -la /tmp/desktop_main.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-desktop-screenshot
+          path: /tmp/desktop_main.png
+          if-no-files-found: warn
+  windows:
+    name: Windows desktop build (built, NOT run)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+      - name: Build windows release
+        run: |
+          flutter config --enable-windows-desktop
+          flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-desktop-untested
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: warn
