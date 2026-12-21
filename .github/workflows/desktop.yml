@@ -1,6 +1,8 @@
 name: Desktop (Linux + Windows)
 on:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   linux:
     name: Linux desktop build + screenshot
@@ -16,7 +18,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev xvfb imagemagick
       - name: Enable linux desktop
-        run: flutter config --enable-linux-desktop
+        run: |
+          flutter config --enable-linux-desktop
+          flutter create --platforms=linux .
       - name: Build linux release
         run: flutter build linux --release
       - name: Run under virtual display and screenshot
@@ -32,6 +36,18 @@ jobs:
           sleep 1
           kill $APP || true
           ls -la /tmp/desktop_main.png
+      - name: Publish screenshot to repo
+        if: always()
+        run: |
+          if [ -f /tmp/desktop_main.png ]; then
+            mkdir -p docs/shots
+            cp /tmp/desktop_main.png docs/shots/desktop.png
+            git config user.name "github-actions"
+            git config user.email "actions@github.com"
+            git add docs/shots/desktop.png
+            git commit -m "ci: desktop screenshot [skip ci]" || true
+            git push || true
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -50,6 +66,7 @@ jobs:
       - name: Build windows release
         run: |
           flutter config --enable-windows-desktop
+          flutter create --platforms=windows .
           flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:
