@@ -10,6 +10,10 @@ on:
         description: 'Publish as a pre-release test build (downloadable link, never the in-app update)'
         type: boolean
         default: false
+      universal:
+        description: 'Build one universal APK with every ABI and publish it as a pre-release test build'
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -104,6 +108,15 @@ jobs:
         run: |
           if [ -z "$APP_TOKEN" ]; then echo "IRIS_APP_TOKEN secret is missing"; exit 1; fi
           flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=IRIS_APP_TOKEN="$APP_TOKEN"
+      - name: Build universal APK (all ABIs, for x86_64 laptop emulators)
+        if: ${{ inputs.universal }}
+        env:
+          APP_TOKEN: ${{ secrets.IRIS_APP_TOKEN }}
+        run: |
+          if [ -z "$APP_TOKEN" ]; then echo "IRIS_APP_TOKEN secret is missing"; exit 1; fi
+          flutter build apk --release --dart-define=IRIS_APP_TOKEN="$APP_TOKEN"
+          ls -l build/app/outputs/flutter-apk/app-release.apk
+          unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -E 'lib/(arm64-v8a|armeabi-v7a|x86_64)/' | head -20
       - name: Check the APK is signed with the fixed IRIS key (fails the build if not)
         env:
           EXPECTED: 655f4fa90e75aac887c8e95030359a68d6384dd22fcc2421e6b22c37e301f28d
@@ -131,6 +144,15 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk IRIS.apk
           gh release create "build-$N" IRIS.apk --title "IRIS $V" --notes "IRIS update $V" --latest
 
+      - name: Publish universal test build
+        if: ${{ inputs.universal }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(grep '^version:' pubspec.yaml | sed 's/.*+//' | tr -d ' \r')
+          V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          cp build/app/outputs/flutter-apk/app-release.apk IRIS-universal.apk
+          gh release create "build-$N-universal" IRIS-universal.apk --title "IRIS $V universal" --notes "Universal APK: arm64-v8a, armeabi-v7a and x86_64 in one file" --prerelease || gh release upload "build-$N-universal" IRIS-universal.apk --clobber
       - name: Publish a test build (pre-release, never the in-app update)
         if: ${{ inputs.publish_test }}
         env:
