@@ -1,6 +1,6 @@
 name: iris_app
 description: I.R.I.S - Infinity Retinal Intelligence System
-version: 3.11.1+34
+version: 3.11.2+35
 environment:
   sdk: '>=3.0.0 <4.0.0'
 dependencies:
