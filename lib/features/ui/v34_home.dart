@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'dart:io';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:local_auth/local_auth.dart';
@@ -2675,6 +2676,7 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                 ]),
               ),
               const Divider(color: Colors.white12),
+              if (!_liveOn) const GoldCard(),
               Expanded(
                 child: _liveOn
                     ? LiveView(onClose: _toggleLive, name: _name)
@@ -2703,6 +2705,14 @@ class _IrisHomeState extends State<IrisHome> with TickerProviderStateMixin {
                       ]),
               ),
               _inputRow(),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 4, top: 2),
+                child: Text(
+                  'تنويه: أيريس ذكاء اصطناعي، وممكن يغلط.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white38, fontSize: 9.5),
+                ),
+              ),
             ]),
             if (_menuOpen)
               Positioned.fill(
@@ -3141,6 +3151,116 @@ class _WatchFlowPageState extends State<WatchFlowPage> {
           ]),
         ),
       ),
+    );
+  }
+}
+
+
+/// كارت سعر الدهب في البيت: بياخد نفس بيانات الشات من غير أي مصدر جديد.
+class GoldCard extends StatefulWidget {
+  const GoldCard({super.key});
+  @override
+  State<GoldCard> createState() => _GoldCardState();
+}
+
+class _GoldCardState extends State<GoldCard> {
+  String _text = '';
+  String _date = '';
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final r = await http
+          .post(
+            Uri.parse('$kChatEndpoint/chat'),
+            headers: {
+              'Content-Type': 'application/json',
+              if (kAppToken.isNotEmpty) 'X-IRIS-Token': kAppToken,
+            },
+            body: jsonEncode({
+              'messages': [
+                {'role': 'user', 'content': 'بكام جرام الدهب النهارده في مصر'}
+              ],
+              'tz': 'Africa/Cairo',
+              'fmt': 2,
+              'no_cache': true,
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+      final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+      final t = (j['text'] ?? '').toString().trim();
+      final d = DateTime.now();
+      if (!mounted) return;
+      setState(() {
+        _text = t;
+        _date = '${d.day}/${d.month}/${d.year}';
+        _busy = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _text = '';
+        _busy = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final body = _busy
+        ? 'بيجيب السعر…'
+        : (_text.isEmpty ? 'مش لاقي السعر دلوقتي' : _text);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0E1620),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFFC857).withOpacity(.35)),
+      ),
+      child: Row(children: [
+        GestureDetector(
+          onTap: _load,
+          child: const Icon(Icons.refresh, size: 18, color: Color(0xFFFFC857)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                const Text('سعر الدهب النهارده',
+                    style: TextStyle(
+                        color: Color(0xFFFFC857),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800)),
+                if (_date.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Text(_date,
+                      style:
+                          const TextStyle(color: Colors.white38, fontSize: 10)),
+                ],
+              ]),
+              const SizedBox(height: 2),
+              Text(
+                body,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: Colors.white, fontSize: 12, height: 1.35),
+              ),
+            ],
+          ),
+        ),
+      ]),
     );
   }
 }
