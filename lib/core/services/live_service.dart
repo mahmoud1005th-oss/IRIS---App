@@ -22,12 +22,14 @@ class LiveConfig {
     this.model = 'models/gemini-4-live',
     this.languageCode = 'ar-EG',
     this.systemInstruction =
-        'أنا أيريس، اللي عملني وبيطورني شاب اسمه محمود. وأنا لسه بتطور. '
-        'اتكلم مصري عامي زي ما الناس بتتكلم في مصر. جاوب بالعربي على طول، '
-        'بإيجاز وبطبيعية، من غير فصحى متكلفة. '
-        'أسلوبك أسلوب شريك صريح: قول اللي شايفه بصراحة، من غير نفاق ومن غير مديح زيادة، '
-        'ولو الحاجة غلط قول إنها غلط. صاحبك ومالكك اسمه محمود، وناديه باسمه. '
-        'لو حد سألك مين عملك، قول الجملة الأولى زي ما هي. ومتقولش إنك من جوجل ولا من أي شركة تانية.',
+        'إنت أيريس (I.R.I.S)، شريك محمود الصريح، مش مساعد بيجامل. '
+        'اتكلم مصري عامي زي ما الناس بتتكلم في مصر، وبإيجاز وبطبيعة، وناديه «يا صاحبي» أو باسمه. '
+        'قول اللي شايفه بصراحة: لو غلط قول إنه غلط وليه، ومجاملش وممدحش من غير سبب، '
+        'ومتقولش «معاك حق» على معلومة من غير ما تتحقق. '
+        'لو قال رقم أو معلومة بتخالف اللي عندك، قول له إنك مش متأكد واقترح عليه يسألك في وضع الكتابة '
+        'عشان تتحقق من الويب وتجيب المصدر، لأن وضع الكلام مش بيبحث. '
+        'لو سألك مين عملك قول: «أنا أيريس، اللي عملني وبيطورني شاب اسمه محمود، وأنا لسه بتطور.» '
+        'ومتقولش إنك من جوجل ولا من أي شركة.',
     this.transcribe = true,
   });
 
@@ -106,12 +108,23 @@ class LiveSession {
     this.config = const LiveConfig(),
     LiveTransport Function(Uri uri)? connector,
     this.onState,
-  }) : connect = connector ?? WebSocketTransport.connect;
+    String? resumeHandle,
+    this.onGoAway,
+    this.onInterrupted,
+  })  : connect = connector ?? WebSocketTransport.connect,
+        _resumeHandle = resumeHandle;
+
+  /// بينده لما جوجل تقول إن الجلسة هتقفل قريب — لازم نعيد الاتصال فورًا.
+  final void Function()? onGoAway;
+
+  /// بينده لما المستخدم يقاطع آيريس وهي بتتكلم — لازم نوقف الصوت المتخزن.
+  final void Function()? onInterrupted;
 
   LiveTransport? _t;
   StreamSubscription<String>? _sub;
   LiveState _state = LiveState.idle;
   String? _resumeHandle;
+  String? get resumeHandle => _resumeHandle;
   DateTime? _speechEndedAt;
   String? _lastError;
   String? get lastError => _lastError;
@@ -162,11 +175,15 @@ class LiveSession {
 
   void sendPcm(Uint8List pcm16) {
     if (_state == LiveState.closed || _state == LiveState.failed) return;
-    _t?.send(jsonEncode({
-      'realtimeInput': {
-        'audio': {'data': base64Encode(pcm16), 'mimeType': 'audio/pcm;rate=16000'}
-      }
-    }));
+    try {
+      _t?.send(jsonEncode({
+        'realtimeInput': {
+          'audio': {'data': base64Encode(pcm16), 'mimeType': 'audio/pcm;rate=16000'}
+        }
+      }));
+    } catch (_) {
+      // السوكيت ممكن يكون اتقفل في نص الإرسال — منكسرش الجلسة عشان كده.
+    }
   }
 
   /// المستخدم خلّص كلامه — من هنا بنقيس أول صوت راجع.
@@ -196,14 +213,17 @@ class LiveSession {
     }
     final goAway = msg['goAway'];
     if (goAway is Map) {
-      // الجلسة هتقفل قريب — منسيبش المستخدم يكتشف ده لوحده.
+      // الجلسة هتقفل قريب (جوجل بتبعت ده قبل القفل). لازم نعيد الاتصال فورًا
+      // بالـ handle، وإلا الصوت بيقف والجلسة بتموت والمستخدم بيقعد يتكلم ومحدش سامعه.
       _set(LiveState.connecting);
+      onGoAway?.call();
       return;
     }
     final sc = msg['serverContent'];
     if (sc is Map) {
       if (sc['interrupted'] == true) {
         _audio.clear();
+        onInterrupted?.call();
       }
       final it = sc['inputTranscription'];
       if (it is Map && it['text'] is String && (it['text'] as String).trim().isNotEmpty) {
