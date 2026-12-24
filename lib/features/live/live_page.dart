@@ -62,6 +62,8 @@ class _LivePageState extends State<LivePage> {
   DateTime _lastPcmAt = DateTime.now();
   Timer? _micWatch;
   int _micRestarts = 0;
+  bool _recovering = false;
+  String? _resume;
   DateTime? _speakingSince;
 
   @override
@@ -103,7 +105,16 @@ class _LivePageState extends State<LivePage> {
       }
       final token = await _tokens.mint(voice: _voice);
       if (!mounted) return;
-      final s = LiveSession(token: token.name, config: LiveConfig(voiceName: _voice));
+      final s = LiveSession(
+        token: token.name,
+        config: LiveConfig(voiceName: _voice),
+        resumeHandle: _resume,
+        onGoAway: _recover,
+        onInterrupted: () {
+          // المستخدم قاطعها: لازم الصوت المتخزن يتشال فورًا، وإلا بتفضل تتكلم فوقه.
+          _player.clear();
+        },
+      );
       _session = s;
       _stateSub = s.states.listen(_onState);
       _audioSub = s.audio.listen((chunk) {
@@ -163,7 +174,7 @@ class _LivePageState extends State<LivePage> {
 
   void _onPcm(Uint8List data) {
     final s = _session;
-    if (s == null || _closing) return;
+    if (s == null || _closing || _recovering) return;
     _pcmCount++;
     _lastPcmAt = DateTime.now();
     final rms = _rms(data);
@@ -245,18 +256,34 @@ class _LivePageState extends State<LivePage> {
 
   /// الاتصال بيقطع كل حوالي ١٠ دقايق. بنطلب توكن جديد (التوكن بيشتغل مرة واحدة)
   /// وبنستأنف بنفس الـ handle عشان الكلام اللي فات ميتنسيش.
+  /// الاتصال بيقطع كل حوالي ١٠-١٥ دقيقة (جوجل بتبعت goAway الأول).
+  /// بنطلب توكن جديد (التوكن بيشتغل مرة واحدة) وبنستأنف بنفس الـ handle
+  /// عشان الكلام اللي فات ميتنسيش، وبنحافظ على نفس الصوت اللي اختاره.
   Future<void> _recover() async {
-    if (_closing) return;
-    setState(() {
-      _ui = _Ui.reconnecting;
-      _hint = 'النت قطع، بحاول أرجع…';
-    });
+    if (_closing || _recovering) return;
+    _recovering = true;
+    final resume = _session?.resumeHandle ?? _resume;
+    _resume = resume;
+    if (mounted) {
+      setState(() {
+        _ui = _Ui.reconnecting;
+        _hint = 'بستأنف الجلسة…';
+      });
+    }
     for (var attempt = 0; attempt < 3 && !_closing; attempt++) {
-      await Future<void>.delayed(Duration(milliseconds: 600 * (attempt + 1)));
+      await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
       try {
-        final token = await _tokens.mint();
+        final token = await _tokens.mint(voice: _voice);
         final old = _session;
-        final s = LiveSession(token: token.name);
+        final s = LiveSession(
+          token: token.name,
+          config: LiveConfig(voiceName: _voice),
+          resumeHandle: resume,
+          onGoAway: _recover,
+          onInterrupted: () {
+            _player.clear();
+          },
+        );
         _session = s;
         await _stateSub?.cancel();
         await _audioSub?.cancel();
@@ -268,11 +295,22 @@ class _LivePageState extends State<LivePage> {
         _userSub = s.userText.listen((t) => setState(() => _userLine = t));
         _irisSub = s.irisText.listen((t) => setState(() => _irisLine = t));
         await s.start();
+        _speaking = false;
+        _speakingSince = null;
+        await _player.clear();
+        // المايك ممكن يكون اتقفل مع الجلسة القديمة — بنشغله تاني.
+        await _mic?.cancel();
+        try {
+          await _rec.stop();
+        } catch (_) {}
+        await _startMic();
+        _recovering = false;
         return;
       } catch (_) {
         continue;
       }
     }
+    _recovering = false;
     _fail('مش قادر أرجع للجلسة. جرّب تخرج وتدخل تاني.');
   }
 
@@ -298,6 +336,10 @@ class _LivePageState extends State<LivePage> {
     await _session?.close();
     _session = null;
     _lastClose = null;
+    _recovering = false;
+    _resume = null;
+    _speaking = false;
+    _speakingSince = null;
     if (!mounted) return;
     await _start();
   }
