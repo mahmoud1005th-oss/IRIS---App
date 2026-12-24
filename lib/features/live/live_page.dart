@@ -149,7 +149,7 @@ class _LivePageState extends State<LivePage> {
   void _startMicWatch() {
     _micWatch?.cancel();
     _micWatch = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (_closing || _muted || _ui == _Ui.failed) return;
+      if (_closing || _muted || _recovering || _ui == _Ui.failed) return;
       final quiet = DateTime.now().difference(_lastPcmAt).inSeconds;
       if (quiet >= 3 && _micRestarts < 30) {
         _micRestarts++;
