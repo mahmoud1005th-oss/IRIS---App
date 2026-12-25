@@ -30,11 +30,11 @@ class _MsLogo extends StatelessWidget {
   }
 }
 
-Widget brandIcon(IconData icon, double size) {
+Widget brandIcon(Object icon, double size) {
   Widget img(Uint8List b) => Image.memory(b, width: size, height: size, gaplessPlayback: true, filterQuality: FilterQuality.medium);
   if (icon == FontAwesomeIcons.google) return img(_google);
   if (icon == FontAwesomeIcons.github) return img(_github);
   if (icon == FontAwesomeIcons.apple) return img(_apple);
   if (icon == FontAwesomeIcons.microsoft) return _MsLogo(size);
-  return FaIcon(icon, color: Colors.white, size: size);
+  return FaIcon(icon as dynamic, color: Colors.white, size: size);
 }
