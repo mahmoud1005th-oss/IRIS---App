@@ -112,18 +112,30 @@ jobs:
           echo "$IRIS_KS_B64" | base64 -d > android/app/iris-release.jks
           python3 - <<'PY'
           import os,re
-          p='android/app/build.gradle'
-          s=open(p).read()
           pw=os.environ['IRIS_KS_PASS']
-          block=("    signingConfigs {\n        irisRelease {\n            storeFile file('iris-release.jks')\n"
-                 "            storePassword '"+pw+"'\n            keyAlias 'iris'\n            keyPassword '"+pw+"'\n        }\n    }\n")
-          assert 'buildTypes {' in s
-          s=s.replace('buildTypes {',block+'    buildTypes {',1)
-          n=len(re.findall(r'signingConfig\s*=?\s*signingConfigs\.debug',s))
-          assert n==1,n
-          s=re.sub(r'signingConfig\s*=?\s*signingConfigs\.debug','signingConfig = signingConfigs.irisRelease',s)
-          open(p,'w').write(s)
-          print('release signing patched')
+          groovy='android/app/build.gradle'
+          kts='android/app/build.gradle.kts'
+          if os.path.exists(groovy):
+              s=open(groovy).read()
+              block=("    signingConfigs {\n        irisRelease {\n            storeFile file('iris-release.jks')\n"
+                     "            storePassword '"+pw+"'\n            keyAlias 'iris'\n            keyPassword '"+pw+"'\n        }\n    }\n")
+              assert 'buildTypes {' in s
+              s=s.replace('buildTypes {',block+'    buildTypes {',1)
+              n=len(re.findall(r'signingConfig\s*=?\s*signingConfigs\.debug',s))
+              assert n==1,n
+              s=re.sub(r'signingConfig\s*=?\s*signingConfigs\.debug','signingConfig = signingConfigs.irisRelease',s)
+              open(groovy,'w').write(s)
+              print('groovy signing patched')
+          else:
+              s=open(kts).read()
+              block=('    signingConfigs {\n        create("irisRelease") {\n            storeFile = file("iris-release.jks")\n'
+                     '            storePassword = "'+pw+'"\n            keyAlias = "iris"\n            keyPassword = "'+pw+'"\n        }\n    }\n')
+              assert 'buildTypes {' in s, 'no buildTypes block'
+              s=s.replace('buildTypes {',block+'    buildTypes {',1)
+              s2=re.sub(r'signingConfigs\.getByName\("debug"\)','signingConfigs.getByName("irisRelease")',s)
+              assert s2!=s, 'debug signing config not found'
+              open(kts,'w').write(s2)
+              print('kotlin signing patched')
           PY
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
