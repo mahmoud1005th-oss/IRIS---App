@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'login_page.dart' show kIrisAccent, IrisLogo, LoginPage;
 import 'v34_home.dart' show IrisHome;
+import 'iris_update.dart' show UpdateCheckPage;
 import '../../core/services/auth_service.dart';
 import '../../core/services/voice_service.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -1047,14 +1048,16 @@ class UpdatesV6 extends StatelessWidget {
   @override
   Widget build(BuildContext c) => _subScreen('التحديثات', [
         _group('الإصدار الحالي', [_srow(Icons.verified_outlined, 'الإصدار 3.5', sub: 'النسخة اللي عندك', last: true)]),
-        _btn('افحص وجود تحديث'),
+        _btn('افحص وجود تحديث',
+            onTap: () => Navigator.of(c).push(
+                MaterialPageRoute(builder: (_) => const UpdateCheckPage()))),
         _group('الجديد', [
           _srow(Icons.menu, 'قائمة جانبية بالسحب من الحافة'),
           _srow(Icons.settings_outlined, 'إعدادات ومساعدة وسقف الاستخدام'),
           _srow(Icons.volume_up_outlined, 'سماعة لقراءة الرد بصوت', last: true),
         ]),
         _tog(Icons.notifications_none, 'نبّهني بالتحديثات الجديدة', true),
-      ], off: 'فحص التحديث الحقيقي لسه مش شغال. الجديد المكتوب هو اللي في النسخة دي.');
+      ], off: 'الفحص بيسأل GitHub عن آخر إصدار منشور، ولو فيه أحدث بيظهر كارت التحميل والتثبيت.');
 }
 
 class LanguageV6 extends StatelessWidget {
