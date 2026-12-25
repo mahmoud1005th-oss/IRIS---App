@@ -16,7 +16,7 @@ dependencies:
   sqflite: ^2.3.0
   path: ^1.8.3
   provider: ^6.1.1
-  workmanager: ^0.5.2
+  workmanager: ^0.10.11
   font_awesome_flutter: ^10.8.0
   shared_preferences: ^2.3.2
   record: ^5.1.2
