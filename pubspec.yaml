@@ -28,6 +28,7 @@ dependencies:
   open_filex: ^4.5.0
   file_picker: ^8.1.2
   image_picker: ^1.1.2
+  flutter_litert: ^4.5.0
 dependency_overrides:
   record_platform_interface: 1.2.0
   record_linux: 0.7.1
