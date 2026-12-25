@@ -23,6 +23,10 @@ const _bg = Color(0xFF0B141C);
 const _card = Color(0xFF141F2A);
 const _accent = Color(0xFF9DB9CE);
 
+/// بحث جوجل بقى شغال جوه جلسة اللايف نفسها (tools: googleSearch)،
+/// فجسر البحث بتاع الشات مقفول. لو وقف تاني نرجّعه بـ true.
+const bool kLiveChatBridge = false;
+
 /// وضع الكلام: المستخدم بيتكلم، آيريس بترد بصوتها في نفس اللحظة.
 /// الصوت بيمشي من التطبيق لجوجل مباشرة بتوكن قصير العمر من سيرفرنا،
 /// ومفتاح جوجل الحقيقي مبيسبش السيرفر أبداً.
@@ -129,7 +133,7 @@ class _LivePageState extends State<LivePage> {
       });
       _userSub = s.userText.listen((t) {
         setState(() => _userLine = t);
-        _maybeSearch(t);
+        if (kLiveChatBridge) _maybeSearch(t);
       });
       _irisSub = s.irisText.listen((t) => setState(() => _irisLine = t));
       await s.start();
@@ -304,7 +308,7 @@ class _LivePageState extends State<LivePage> {
         _audioSub = s.audio.listen(_player.add);
         _userSub = s.userText.listen((t) {
         setState(() => _userLine = t);
-        _maybeSearch(t);
+        if (kLiveChatBridge) _maybeSearch(t);
       });
         _irisSub = s.irisText.listen((t) => setState(() => _irisLine = t));
         await s.start();
