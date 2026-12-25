@@ -4,6 +4,7 @@ import 'login_page.dart' show kIrisAccent, IrisLogo, LoginPage;
 import 'v34_home.dart' show IrisHome;
 import 'iris_update.dart' show UpdateCheckPage;
 import '../draw/draw_page.dart';
+import '../wake/wake_page.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/voice_service.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -351,6 +352,7 @@ class SettingsV5 extends StatelessWidget {
                 _srow(Icons.psychology_outlined, 'ذاكرة آيرس', sub: 'شوف أو امسح اللي فاكره', to: const MemoryV6()),
                 _srow(Icons.auto_stories_outlined, 'آيرس نوت بوك', last: true, to: const NotebookV6()),
                 _srow(Icons.draw_outlined, 'ارسم مع آيرس', sub: 'القلم بيرسم قدامك', to: const DrawPage()),
+                _srow(Icons.mic_none, 'كلمة التنبيه', sub: '«هاي آيريس» تفتح الشات', to: const WakePage()),
               ]),
               _group('التطبيق', [
                 _srow(Icons.brightness_6_outlined, 'المظهر', val: 'تلقائي', to: const AppearanceV6()),
