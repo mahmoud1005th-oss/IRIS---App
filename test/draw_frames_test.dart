@@ -40,7 +40,7 @@ void main() {
     }
 
     final dir = Directory('build/draw_frames')..createSync(recursive: true);
-    final marks = <double>[0.30, 0.60, 1.0];
+    final marks = <double>[0.30, 0.60, 0.85, 1.0];
     for (var i = 0; i < marks.length; i++) {
       final rec = ui.PictureRecorder();
       final canvas = Canvas(rec);
