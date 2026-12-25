@@ -43,7 +43,7 @@ jobs:
           sed -i -E 's/minSdk = flutter\.minSdkVersion/minSdk = 24/' "$F" || true
           sed -i -E 's/minSdkVersion flutter\.minSdkVersion/minSdkVersion 24/' "$F" || true
           sed -i -E 's/JavaVersion\.VERSION_11/JavaVersion.VERSION_17/g' "$F" || true
-          echo 'flutterLitert.runtime=playServices' >> android/gradle.properties
+          echo 'flutterLitert.runtime=bundled' >> android/gradle.properties
           grep -nE 'compileSdk|minSdk|VERSION_1' "$F" | head -20
       - name: Set app display name to I.R.I.S
         run: sed -i 's/android:label="iris_app"/android:label="I.R.I.S"/' android/app/src/main/AndroidManifest.xml
