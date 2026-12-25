@@ -59,9 +59,16 @@ class PcmPlayer {
     }
   }
 
+  /// تحويل سريع من PCM16 little-endian لعيّنات، من غير لفة على كل بايت —
+  /// اللفة دي كانت بتاكل وقت على خيط الـ WebSocket وبتسبب تقطيع.
   static List<int> _toSamples(Uint8List bytes) {
-    final d = ByteData.sublistView(bytes);
     final n = bytes.lengthInBytes ~/ 2;
+    if (n == 0) return const <int>[];
+    if (bytes.offsetInBytes.isEven) {
+      // Int16List على ARM بترتيب little-endian، وده نفس ترتيب جوجل.
+      return bytes.buffer.asInt16List(bytes.offsetInBytes, n);
+    }
+    final d = ByteData.sublistView(bytes);
     final out = List<int>.filled(n, 0);
     for (var i = 0; i < n; i++) {
       out[i] = d.getInt16(i * 2, Endian.little);
