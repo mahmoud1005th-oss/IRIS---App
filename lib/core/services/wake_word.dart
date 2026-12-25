@@ -100,6 +100,15 @@ class WakeWord {
     } catch (_) {}
   }
 
+  /// نسخة أندرويد واسم الموبايل، عشان نعرف من غير ما نسأله.
+  static Future<String> deviceInfo() async {
+    try {
+      return await _ch.invokeMethod<String>('deviceInfo') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static Future<WakeStats> stats() async {
     try {
       final raw = await _ch.invokeMethod<String>('stats');
