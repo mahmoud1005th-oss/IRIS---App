@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -7,7 +8,10 @@ import 'package:record/record.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/services/chat_service.dart' show kAppToken;
+import 'package:http/http.dart' as http;
+
+import '../../core/services/chat_service.dart' show kAppToken, kChatEndpoint;
+import '../../core/services/live_intent.dart';
 import '../../core/services/emotion.dart';
 import '../../core/services/live_service.dart';
 import '../../core/services/voice_service.dart';
@@ -64,6 +68,9 @@ class _LivePageState extends State<LivePage> {
   int _micRestarts = 0;
   bool _recovering = false;
   String? _resume;
+  Timer? _searchDebounce;
+  String _lastSearch = '';
+  bool _searching = false;
   DateTime? _speakingSince;
 
   @override
@@ -120,7 +127,10 @@ class _LivePageState extends State<LivePage> {
       _audioSub = s.audio.listen((chunk) {
         _player.add(chunk);
       });
-      _userSub = s.userText.listen((t) => setState(() => _userLine = t));
+      _userSub = s.userText.listen((t) {
+        setState(() => _userLine = t);
+        _maybeSearch(t);
+      });
       _irisSub = s.irisText.listen((t) => setState(() => _irisLine = t));
       await s.start();
       await _startMic();
@@ -292,7 +302,10 @@ class _LivePageState extends State<LivePage> {
         await old?.close();
         _stateSub = s.states.listen(_onState);
         _audioSub = s.audio.listen(_player.add);
-        _userSub = s.userText.listen((t) => setState(() => _userLine = t));
+        _userSub = s.userText.listen((t) {
+        setState(() => _userLine = t);
+        _maybeSearch(t);
+      });
         _irisSub = s.irisText.listen((t) => setState(() => _irisLine = t));
         await s.start();
         _speaking = false;
@@ -312,6 +325,57 @@ class _LivePageState extends State<LivePage> {
     }
     _recovering = false;
     _fail('مش قادر أرجع للجلسة. جرّب تخرج وتدخل تاني.');
+  }
+
+  /// بحث جوه اللايف: وضع الكلام في جوجل مش بيعرف يبحث، فالتطبيق بيسأل سيرفرنا
+  /// (نفس مسار الشات) وبيبعت الإجابة للجلسة كنص، عشان آيريس تقولها بصوتها.
+  void _maybeSearch(String raw) {
+    if (_closing) return;
+    final text = raw.trim();
+    if (text.length < 6) return;
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 700), () {
+      _runSearch(text);
+    });
+  }
+
+  Future<void> _runSearch(String text) async {
+    if (_closing || _searching || text == _lastSearch) return;
+    final intent = liveIntent(text);
+    if (intent == null) return;
+    _lastSearch = text;
+    _searching = true;
+    try {
+      final appTok = widget.appToken ?? (kAppToken.isEmpty ? null : kAppToken);
+      final res = await http.post(
+        Uri.parse(kChatEndpoint),
+        headers: {
+          'Content-Type': 'application/json',
+          if (appTok != null) 'X-IRIS-Token': appTok,
+        },
+        body: jsonEncode({
+          'messages': [
+            {'role': 'user', 'content': intent.query}
+          ],
+          'tz': 'Africa/Cairo',
+          'fmt': 2,
+        }),
+      ).timeout(const Duration(seconds: 25));
+      if (res.statusCode != 200) return;
+      final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final answer = (j['text'] ?? '').toString().trim();
+      if (answer.isEmpty) return;
+      _session?.sendText(
+        'دي إجابة بحث جاهزة عن سؤال المستخدم. قولها له باختصار وبصوتك وبالمصري، '
+        'ولو فيها رقم قوله زي ما هو مع مصدره: ' +
+            answer,
+      );
+      if (mounted) setState(() => _irisLine = answer);
+    } catch (_) {
+      // لو البحث فشل، الجلسة بتكمل عادي.
+    } finally {
+      _searching = false;
+    }
   }
 
   void _fail(String m) {
@@ -401,6 +465,7 @@ class _LivePageState extends State<LivePage> {
   void dispose() {
     _closing = true;
     _micWatch?.cancel();
+    _searchDebounce?.cancel();
     _mic?.cancel();
     _rec.dispose();
     _session?.close();
