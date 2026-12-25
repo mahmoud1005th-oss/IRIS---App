@@ -145,7 +145,15 @@ jobs:
           APP_TOKEN: ${{ secrets.IRIS_APP_TOKEN }}
         run: |
           if [ -z "$APP_TOKEN" ]; then echo "IRIS_APP_TOKEN secret is missing"; exit 1; fi
-          flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=IRIS_APP_TOKEN="$APP_TOKEN"
+          set -o pipefail
+          flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=IRIS_APP_TOKEN="$APP_TOKEN" 2>&1 | tee /tmp/apk-build.log
+      - name: Save the build log (always, so a red build can be read)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-build-log
+          path: /tmp/apk-build.log
+          if-no-files-found: ignore
       - name: Build universal APK (all ABIs, for x86_64 laptop emulators)
         if: ${{ inputs.universal }}
         env:
