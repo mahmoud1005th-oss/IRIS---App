@@ -24,7 +24,7 @@ void main() {
     expect(strokes.length, greaterThan(6));
 
     final paths = <Path>[];
-    final metrics = <PathMetric>[];
+    final metrics = <ui.PathMetric>[];
     var total = 0.0;
     for (final s in strokes) {
       final dense = smoothStroke(s);
