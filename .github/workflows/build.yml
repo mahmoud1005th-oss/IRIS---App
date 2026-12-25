@@ -34,13 +34,17 @@ jobs:
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r27c
-      - name: LiteRT build settings (compileSdk 36, Java 17, Play services runtime)
+      - name: Android build settings (SDK levels for LiteRT, minSdk 24, Java 17)
         run: |
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle
-          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
-          sed -i 's/JavaVersion.VERSION_11/JavaVersion.VERSION_17/g' android/app/build.gradle
+          if [ -f android/app/build.gradle ]; then F=android/app/build.gradle; else F=android/app/build.gradle.kts; fi
+          echo "patching $F"
+          sed -i -E 's/compileSdk = flutter\.compileSdkVersion/compileSdk = 36/' "$F" || true
+          sed -i -E 's/compileSdkVersion flutter\.compileSdkVersion/compileSdkVersion 36/' "$F" || true
+          sed -i -E 's/minSdk = flutter\.minSdkVersion/minSdk = 24/' "$F" || true
+          sed -i -E 's/minSdkVersion flutter\.minSdkVersion/minSdkVersion 24/' "$F" || true
+          sed -i -E 's/JavaVersion\.VERSION_11/JavaVersion.VERSION_17/g' "$F" || true
           echo 'flutterLitert.runtime=playServices' >> android/gradle.properties
-      - run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle
+          grep -nE 'compileSdk|minSdk|VERSION_1' "$F" | head -20
       - name: Set app display name to I.R.I.S
         run: sed -i 's/android:label="iris_app"/android:label="I.R.I.S"/' android/app/src/main/AndroidManifest.xml
       - name: Add biometric permissions (face/fingerprint unlock)
@@ -69,6 +73,18 @@ jobs:
           f=$(grep -rl 'FlutterActivity()' android/app/src/main/kotlin | head -1)
           sed -i 's/import io.flutter.embedding.android.FlutterActivity/import io.flutter.embedding.android.FlutterFragmentActivity/' "$f"
           sed -i 's/: FlutterActivity()/: FlutterFragmentActivity()/' "$f"
+      - name: Wake word permissions and foreground service
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>' "$M"
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>' "$M"
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>' "$M"
+          sed -i '/<\/application>/i\        <service android:name=".WakeService" android:foregroundServiceType="microphone" android:exported="false" />' "$M"
+          grep -c 'uses-permission' "$M"
+      - name: Wake word native code (service + activity bridge)
+        run: |
+          cp -r tool/android_overlay/android/. android/
+          find android/app/src/main/kotlin -name '*.kt' | sed 's/^/  /'
       - name: Generate crisp icons and splash assets from the 1024px master
         run: |
           python3 -m pip install --quiet pillow
