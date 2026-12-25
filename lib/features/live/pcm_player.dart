@@ -4,32 +4,44 @@ import 'package:flutter_pcm_sound/flutter_pcm_sound.dart';
 
 /// بيشغّل الصوت اللي جاي من جوجل كستريم واحد متصل.
 ///
-/// قبل كده كنا بنكتب كل قطعة صوت في ملف WAV لوحدها ونشغّلها بمشغّل جديد،
-/// فكان بيحصل فجوة صغيرة بين كل قطعة والتانية — 31 قطعة في الرد الواحد يعني
-/// 31 فجوة، وده اللي كان بيخلي الصوت يطلع متقطع زي خط نت وحش.
-/// دلوقتي بنغذّي عيّنات PCM مباشرة في مخزن صوت واحد متصل.
+/// أهم حاجتين هنا:
+/// ١) بنستنى شوية صوت يتراكم (٢٠٠ مللي) قبل ما نبدأ التشغيل، عشان أول جملة
+///    متتقطعش والسماعة متفضلش تفتح وتقفل.
+/// ٢) الـ setup بيحصل مرة واحدة بس، والـ callback بيغذّي من طابور من غير
+///    ما نعيد start كل ما الطابور يفضى (إعادة التشغيل هي سبب النقر والتقطيع).
 class PcmPlayer {
   static const int sampleRate = 24000;
+
+  /// ٢٠٠ مللي تقريبًا قبل ما نبدأ.
+  static const int _prebufferSamples = 4800;
+
   final _queue = <List<int>>[];
+  int _queued = 0;
   bool _ready = false;
   bool _playing = false;
   bool _closed = false;
+  Future<void>? _setup;
 
-  /// المايك لازم يفضل مقفول طول ما في صوت لسه بيطلع، مش بس لما السيرفر يقول
-  /// إن الدور خلص. غير كده السماعة بترجع لسمع نفسها والجلسة بتتلغبط.
-  bool get busy => _playing;
+  /// المايك لازم يفضل مقفول طول ما في صوت لسه بيطلع.
+  bool get busy => _playing || _queued > 0;
 
-  Future<void> _ensure() async {
-    if (_ready || _closed) return;
+  Future<void> _ensure() {
+    if (_ready || _closed) return Future<void>.value();
+    return _setup ??= _doSetup();
+  }
+
+  Future<void> _doSetup() async {
     await FlutterPcmSound.setup(sampleRate: sampleRate, channelCount: 1);
-    FlutterPcmSound.setFeedThreshold(sampleRate ~/ 2);
+    // ٢٥٠ مللي متزن في المخزن قبل ما يطلب تزويد تاني.
+    FlutterPcmSound.setFeedThreshold(sampleRate ~/ 4);
     FlutterPcmSound.setFeedCallback((remaining) {
-      final next = _queue.isEmpty ? null : _queue.removeAt(0);
-      if (next != null) {
-        FlutterPcmSound.feed(PcmArrayInt16.fromList(next));
-      } else if (remaining == 0) {
-        _playing = false;
+      if (_queue.isEmpty) {
+        if (remaining == 0) _playing = false;
+        return;
       }
+      final next = _queue.removeAt(0);
+      _queued -= next.length;
+      FlutterPcmSound.feed(PcmArrayInt16.fromList(next));
     });
     _ready = true;
   }
@@ -37,11 +49,12 @@ class PcmPlayer {
   Future<void> add(Uint8List pcm) async {
     if (_closed) return;
     await _ensure();
-    _queue.add(_toSamples(pcm));
-    if (!_playing) {
+    if (_closed) return;
+    final samples = _toSamples(pcm);
+    _queue.add(samples);
+    _queued += samples.length;
+    if (!_playing && _queued >= _prebufferSamples) {
       _playing = true;
-      // start() بينادي الـ callback اللي بيسحب من الطابور ويغذّي الصوت،
-      // فالصوت بيمشي كستريم واحد متصل من غير أي إعادة تشغيل.
       FlutterPcmSound.start();
     }
   }
@@ -58,12 +71,14 @@ class PcmPlayer {
 
   Future<void> clear() async {
     _queue.clear();
+    _queued = 0;
     _playing = false;
   }
 
   Future<void> dispose() async {
     _closed = true;
     _queue.clear();
+    _queued = 0;
     _playing = false;
     try {
       await FlutterPcmSound.release();
