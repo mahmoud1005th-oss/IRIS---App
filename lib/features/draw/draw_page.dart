@@ -383,6 +383,8 @@ class DrawPenPainter extends CustomPainter {
 
     var budget = total * progress;
     Offset? nib;
+    const double fade = 34;
+    double nibAlpha = 0;
     for (var i = 0; i < paths.length; i++) {
       if (budget <= 0) break;
       final m = metrics.length > i ? metrics[i] : null;
@@ -392,16 +394,20 @@ class DrawPenPainter extends CustomPainter {
         final tan = m.getTangentForOffset(m.length);
         nib = tan?.position;
         budget -= m.length;
+        nibAlpha = 0;
       } else {
         final part = m.extractPath(0, budget);
         canvas.drawPath(part, paint);
         final tan = m.getTangentForOffset(budget);
         nib = tan?.position;
+        final head = budget < fade ? budget / fade : 1.0;
+        final tail = (m.length - budget) < fade ? (m.length - budget) / fade : 1.0;
+        nibAlpha = math.min(head, tail).clamp(0.0, 1.0);
         budget = 0;
       }
     }
-    if (nib != null) {
-      canvas.drawCircle(nib, 9, Paint()..color = const Color(0xFFF0F5FA));
+    if (nib != null && nibAlpha > 0.02) {
+      canvas.drawCircle(nib, 9, Paint()..color = const Color(0xFFF0F5FA).withOpacity(nibAlpha));
     }
     canvas.restore();
   }
