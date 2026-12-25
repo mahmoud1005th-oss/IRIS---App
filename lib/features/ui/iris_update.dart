@@ -14,7 +14,10 @@ const Color _card = Color(0xFF11151D);
 const Color _acc = Color(0xFF9DB9CE);
 
 class UpdateCard extends StatefulWidget {
-  const UpdateCard({super.key});
+  const UpdateCard({super.key, this.alwaysShow = false});
+
+  /// لما يبقى true بنقول للمستخدم إنه على آخر إصدار بدل ما نسكت.
+  final bool alwaysShow;
 
   @override
   State<UpdateCard> createState() => _UpdateCardState();
@@ -26,6 +29,7 @@ class _UpdateCardState extends State<UpdateCard> {
   String _url = '';
   int _size = 0;
   bool _hidden = false;
+  bool _upToDate = false;
   bool _busy = false;
   double _prog = 0;
   String _err = '';
@@ -48,7 +52,10 @@ class _UpdateCardState extends State<UpdateCard> {
       final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
       final tag = '${j['tag_name'] ?? ''}';
       final n = int.tryParse(tag.replaceAll(RegExp(r'[^0-9]'), ''));
-      if (n == null || n <= kBuildNumber) return;
+      if (n == null || n <= kBuildNumber) {
+        if (mounted && widget.alwaysShow) setState(() => _upToDate = true);
+        return;
+      }
       String url = '';
       int size = 0;
       final assets = j['assets'];
@@ -124,7 +131,29 @@ class _UpdateCardState extends State<UpdateCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (_url.isEmpty || _hidden) return const SizedBox.shrink();
+    if (_hidden) return const SizedBox.shrink();
+    if (_url.isEmpty) {
+      if (!widget.alwaysShow) return const SizedBox.shrink();
+      return Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+            color: _card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _acc.withOpacity(.4))),
+        child: Row(children: [
+          const Icon(Icons.system_update_alt_rounded, color: _acc, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _upToDate
+                  ? 'إنت على آخر إصدار (بناء $kBuildNumber)'
+                  : 'بيدور على تحديث…',
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ),
+        ]),
+      );
+    }
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       decoration: BoxDecoration(
@@ -178,4 +207,28 @@ class _UpdateCardState extends State<UpdateCard> {
           ]),
     );
   }
+}
+
+/// صفحة فحص التحديث من القائمة: نفس الكارت الحقيقي، وبتقول لو مفيش تحديث.
+class UpdateCheckPage extends StatelessWidget {
+  const UpdateCheckPage({super.key});
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: const Color(0xFF0B141C),
+          appBar: AppBar(
+            backgroundColor: const Color(0xFF0B141C),
+            foregroundColor: Colors.white,
+            title: const Text('التحديثات'),
+          ),
+          body: const Padding(
+            padding: EdgeInsets.all(16),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: UpdateCard(alwaysShow: true),
+            ),
+          ),
+        ),
+      );
 }
