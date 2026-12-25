@@ -35,7 +35,7 @@ class _DrawPageState extends State<DrawPage> with SingleTickerProviderStateMixin
 
   AnimationController? _anim;
   List<Path> _paths = <Path>[];
-  List<PathMetric> _metrics = <PathMetric>[];
+  List<ui.PathMetric> _metrics = <ui.PathMetric>[];
   double _total = 1;
   bool _loading = false;
   bool _saving = false;
@@ -152,7 +152,7 @@ class _DrawPageState extends State<DrawPage> with SingleTickerProviderStateMixin
     });
     setState(() {
       _paths = paths;
-      _metrics = <PathMetric>[for (final p in paths) ...p.computeMetrics()];
+      _metrics = <ui.PathMetric>[for (final p in paths) ...p.computeMetrics()];
       _total = total <= 0 ? 1 : total;
       _anim = anim;
       _loading = false;
@@ -324,7 +324,7 @@ class DrawPenPainter extends CustomPainter {
   });
 
   final List<Path> paths;
-  final List<PathMetric> metrics;
+  final List<ui.PathMetric> metrics;
   final double total;
   final double progress;
 
