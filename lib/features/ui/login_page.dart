@@ -720,7 +720,7 @@ class _LoginPageState extends State<LoginPage>
     required TextEditingController controller,
     required String label,
     required String hint,
-    required IconData icon,
+    required Object icon,
     required double s,
     bool password = false,
   }) {
@@ -756,7 +756,7 @@ class _LoginPageState extends State<LoginPage>
                     colors: [kIrisAccent, kIrisAccentDeep],
                   ),
                 ),
-                child: Icon(icon, color: Colors.black87, size: 17 * s),
+                child: Icon(icon as dynamic, color: Colors.black87, size: 17 * s),
               ),
               Expanded(
                 child: TextField(
@@ -864,7 +864,7 @@ class _LoginPageState extends State<LoginPage>
   // أزرار المواقع في صف واحد بعرض الفورم: أيقونة الموقع واسمه جنب بعض
   Widget _wideSocialRow(double s,
       {bool showLabels = true, bool stacked = false}) {
-    Widget b(IconData icon, String label, Future<void> Function() fn) {
+    Widget b(Object icon, String label, Future<void> Function() fn) {
       return Expanded(
         child: Container(
           margin: EdgeInsets.symmetric(horizontal: 3 * s),
@@ -882,7 +882,7 @@ class _LoginPageState extends State<LoginPage>
                   ? Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        brandIcon(icon, 18 * s),
+                        brandIcon(icon as dynamic, 18 * s),
                         SizedBox(height: 4 * s),
                         Text(label,
                             style: TextStyle(
@@ -894,7 +894,7 @@ class _LoginPageState extends State<LoginPage>
                   : Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        brandIcon(icon, 16 * s),
+                        brandIcon(icon as dynamic, 16 * s),
                         if (showLabels) ...[
                           SizedBox(width: 6 * s),
                           Flexible(
@@ -1101,11 +1101,11 @@ class _LoginPageState extends State<LoginPage>
             ],
           ),
         );
-    InputDecoration deco(String hint, IconData icon,
+    InputDecoration deco(String hint, Object icon,
             {Widget? suffix, String? err}) =>
         InputDecoration(
           hintText: hint,
-          prefixIcon: Icon(icon,
+          prefixIcon: Icon(icon as dynamic,
               color: kIrisAccent.withOpacity(0.8), size: 20 * uiScale),
           hintStyle: TextStyle(color: Colors.white30, fontSize: 14 * uiScale),
           suffixIcon: suffix,
@@ -1780,7 +1780,7 @@ class _LoginPageState extends State<LoginPage>
   Widget _underlineField({
     required TextEditingController controller,
     required String label,
-    required IconData icon,
+    required Object icon,
     required double uiScale,
     bool obscure = false,
   }) {
@@ -1799,7 +1799,7 @@ class _LoginPageState extends State<LoginPage>
             labelStyle:
                 TextStyle(color: Colors.white54, fontSize: 14 * uiScale),
             floatingLabelStyle: TextStyle(color: kIrisAccent),
-            prefixIcon: Icon(icon, color: Colors.white38, size: 20 * uiScale),
+            prefixIcon: Icon(icon as dynamic, color: Colors.white38, size: 20 * uiScale),
             enabledBorder: const UnderlineInputBorder(
               borderSide: BorderSide(color: Colors.white38),
             ),
@@ -1818,7 +1818,7 @@ class _LoginPageState extends State<LoginPage>
     required String label,
     required String hint,
     required bool obscure,
-    required IconData icon,
+    required Object icon,
     required double uiScale,
     Widget? suffix,
   }) {
@@ -1835,7 +1835,7 @@ class _LoginPageState extends State<LoginPage>
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: const TextStyle(color: Colors.white24),
-            prefixIcon: Icon(icon, color: Colors.white38, size: 20 * uiScale),
+            prefixIcon: Icon(icon as dynamic, color: Colors.white38, size: 20 * uiScale),
             suffixIcon: suffix,
             filled: true,
             fillColor: const Color(0xFF151A1F),
@@ -1854,7 +1854,7 @@ class _LoginPageState extends State<LoginPage>
   }
 
   Widget _socialButton({
-    required IconData icon,
+    required Object icon,
     required String label,
     required double uiScale,
     required VoidCallback onTap,
@@ -1873,7 +1873,7 @@ class _LoginPageState extends State<LoginPage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            brandIcon(icon, 22 * uiScale),
+            brandIcon(icon as dynamic, 22 * uiScale),
             SizedBox(height: 4 * uiScale),
             Text(label,
                 style:
