@@ -25,6 +25,7 @@ class _WakePageState extends State<WakePage> {
   bool _assistant = false;
   bool _busy = false;
   String? _note;
+  String _device = '';
   Timer? _tick;
 
   // القياس
@@ -50,10 +51,12 @@ class _WakePageState extends State<WakePage> {
   Future<void> _refresh() async {
     final s = await WakeWord.stats();
     final a = await WakeWord.isAssistant();
+    final dev = await WakeWord.deviceInfo();
     if (!mounted) return;
     setState(() {
       _stats = s;
       _assistant = a;
+      _device = dev;
     });
     if (_measuring) await _maybeFinishMeasurement();
   }
@@ -180,6 +183,7 @@ class _WakePageState extends State<WakePage> {
             title: 'الحالة',
             rows: [
               'المحرك: ${WakeWord.engine.name}',
+              'الجهاز: ${_device.isEmpty ? '—' : _device}',
               'المساعد الافتراضي: ${_assistant ? 'IRIS' : 'مش IRIS'}',
               'السماع: ${_stats.running ? 'شغال' : 'واقف'}',
               'البطارية: ${_stats.batteryPct >= 0 ? '${_stats.batteryPct}%' : '—'}',
