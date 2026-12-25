@@ -36,6 +36,7 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "running" -> result.success(WakeService.running)
                     "stats" -> result.success(stats())
+                    "deviceInfo" -> result.success(deviceInfo())
                     "assistantRole" -> result.success(isAssistant())
                     "requestAssistant" -> requestAssistant(result)
                     "assistantSettings" -> {
@@ -46,6 +47,10 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
     }
+
+    /** sdk;model;manufacturer */
+    private fun deviceInfo(): String =
+        "${Build.VERSION.SDK_INT};${Build.MODEL};${Build.MANUFACTURER}"
 
     private fun isAssistant(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
