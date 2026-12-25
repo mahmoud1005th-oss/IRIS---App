@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -64,8 +65,42 @@ class _DrawPageState extends State<DrawPage> with SingleTickerProviderStateMixin
     super.dispose();
   }
 
+  static const Map<String, List<String>> _library = <String, List<String>>{
+    'cat': <String>['قطة', 'قط', 'قطة صغيرة', 'cat'],
+    'dog': <String>['كلب', 'كلبة', 'dog'],
+    'house': <String>['بيت', 'منزل', 'house'],
+    'flower': <String>['وردة', 'زهرة', 'flower'],
+    'star': <String>['نجمة', 'نجم', 'star'],
+    'heart': <String>['قلب', 'heart'],
+    'tree': <String>['شجرة', 'tree'],
+    'car': <String>['عربية', 'سيارة', 'car'],
+  };
+
+  String? _subjectFor(String prompt) {
+    final q = prompt.trim().toLowerCase();
+    for (final e in _library.entries) {
+      for (final k in e.value) {
+        if (q == k.toLowerCase() || q.contains(k.toLowerCase())) return e.key;
+      }
+    }
+    return null;
+  }
+
   Future<void> _load(String prompt) async {
     if (prompt.trim().isEmpty) return;
+    final subject = _subjectFor(prompt);
+    if (subject != null) {
+      try {
+        final raw = await rootBundle.loadString('assets/draw_library/$subject.json');
+        final strokes = _parseStrokes(jsonDecode(raw) as Map<String, dynamic>);
+        if (strokes.length >= 6) {
+          _prepare(strokes);
+          return;
+        }
+      } catch (_) {
+        // مفيش ملف للموضوع ده، نكمّل للـ Worker
+      }
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -90,24 +125,7 @@ class _DrawPageState extends State<DrawPage> with SingleTickerProviderStateMixin
         return;
       }
       final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      final raw = body['strokes'];
-      final strokes = <List<Offset>>[];
-      if (raw is List) {
-        for (final s in raw) {
-          final pts = <Offset>[];
-          final list = (s is Map) ? s['points'] : null;
-          if (list is List) {
-            for (final p in list) {
-              if (p is List && p.length >= 2) {
-                final x = (p[0] as num).toDouble();
-                final y = (p[1] as num).toDouble();
-                pts.add(Offset(x, y));
-              }
-            }
-          }
-          if (pts.length >= 2) strokes.add(pts);
-        }
-      }
+      final strokes = _parseStrokes(body);
       if (strokes.length < 6) {
         setState(() {
           _loading = false;
@@ -122,6 +140,26 @@ class _DrawPageState extends State<DrawPage> with SingleTickerProviderStateMixin
         _error = 'حصلت مشكلة في الاتصال. جرّب تاني.';
       });
     }
+  }
+
+  List<List<Offset>> _parseStrokes(Map<String, dynamic> body) {
+    final raw = body['strokes'];
+    final strokes = <List<Offset>>[];
+    if (raw is List) {
+      for (final s in raw) {
+        final pts = <Offset>[];
+        final list = (s is Map) ? s['points'] : null;
+        if (list is List) {
+          for (final p in list) {
+            if (p is List && p.length >= 2) {
+              pts.add(Offset((p[0] as num).toDouble(), (p[1] as num).toDouble()));
+            }
+          }
+        }
+        if (pts.length >= 2) strokes.add(pts);
+      }
+    }
+    return strokes;
   }
 
   /// Catmull-Rom عبر النقاط ثم تحويلها لمسار ناعم، وحساب الطول الكلي.
