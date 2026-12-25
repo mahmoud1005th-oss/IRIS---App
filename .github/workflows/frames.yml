@@ -21,6 +21,10 @@ jobs:
         run: |
           mkdir -p assets/fonts
           curl -fsSL -o assets/fonts/PlayfairDisplay-Italic.ttf 'https://github.com/google/fonts/raw/main/ofl/playfairdisplay/PlayfairDisplay-Italic%5Bwght%5D.ttf'
+      - name: Generate the icon assets the app declares
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 tool/make_icons.py
       - name: Render the pen frames with the real painter
         run: flutter test test/draw_frames_test.dart
       - uses: actions/upload-artifact@v4
