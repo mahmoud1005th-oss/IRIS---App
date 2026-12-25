@@ -21,8 +21,9 @@ const Color _kCanvas = Color(0xFF0E1014);
 const Color _kPaper = Color(0xFF11151A);
 
 class DrawPage extends StatefulWidget {
-  const DrawPage({super.key, this.prompt});
+  const DrawPage({super.key, this.prompt, this.strokes});
   final String? prompt;
+  final List<List<Offset>>? strokes;
 
   @override
   State<DrawPage> createState() => _DrawPageState();
@@ -44,6 +45,11 @@ class _DrawPageState extends State<DrawPage> with SingleTickerProviderStateMixin
   @override
   void initState() {
     super.initState();
+    final injected = widget.strokes;
+    if (injected != null && injected.isNotEmpty) {
+      _prepare(injected);
+      return;
+    }
     final p = (widget.prompt ?? '').trim();
     if (p.isNotEmpty) {
       _text.text = p;
@@ -155,32 +161,7 @@ class _DrawPageState extends State<DrawPage> with SingleTickerProviderStateMixin
     anim.forward(from: 0);
   }
 
-  List<Offset> _smooth(List<Offset> pts) {
-    if (pts.length < 3) return pts;
-    final p = <Offset>[pts.first, ...pts, pts.last];
-    final out = <Offset>[];
-    const steps = 8;
-    for (var i = 1; i < p.length - 2; i++) {
-      final p0 = p[i - 1], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2];
-      for (var j = 0; j < steps; j++) {
-        final t = j / steps;
-        final t2 = t * t, t3 = t2 * t;
-        final x = 0.5 *
-            ((2 * p1.dx) +
-                (-p0.dx + p2.dx) * t +
-                (2 * p0.dx - 5 * p1.dx + 4 * p2.dx - p3.dx) * t2 +
-                (-p0.dx + 3 * p1.dx - 3 * p2.dx + p3.dx) * t3);
-        final y = 0.5 *
-            ((2 * p1.dy) +
-                (-p0.dy + p2.dy) * t +
-                (2 * p0.dy - 5 * p1.dy + 4 * p2.dy - p3.dy) * t2 +
-                (-p0.dy + 3 * p1.dy - 3 * p2.dy + p3.dy) * t3);
-        out.add(Offset(x, y));
-      }
-    }
-    out.add(pts.last);
-    return out;
-  }
+  List<Offset> _smooth(List<Offset> pts) => smoothStroke(pts);
 
   Future<void> _save() async {
     if (_saving || _paths.isEmpty) return;
@@ -282,7 +263,7 @@ class _DrawPageState extends State<DrawPage> with SingleTickerProviderStateMixin
                                     : AnimatedBuilder(
                                         animation: anim,
                                         builder: (_, __) => CustomPaint(
-                                          painter: _PenPainter(
+                                          painter: DrawPenPainter(
                                             paths: _paths,
                                             metrics: _metrics,
                                             total: _total,
@@ -334,8 +315,8 @@ class _DrawPageState extends State<DrawPage> with SingleTickerProviderStateMixin
   }
 }
 
-class _PenPainter extends CustomPainter {
-  _PenPainter({
+class DrawPenPainter extends CustomPainter {
+  DrawPenPainter({
     required this.paths,
     required this.metrics,
     required this.total,
@@ -388,5 +369,34 @@ class _PenPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _PenPainter old) => old.progress != progress;
+  bool shouldRepaint(covariant DrawPenPainter old) => old.progress != progress;
 }
+
+/// Catmull-Rom: turns the model's corner points into a smooth pen line.
+List<Offset> smoothStroke(List<Offset> pts) {
+  if (pts.length < 3) return pts;
+  final p = <Offset>[pts.first, ...pts, pts.last];
+  final out = <Offset>[];
+  const steps = 8;
+  for (var i = 1; i < p.length - 2; i++) {
+    final p0 = p[i - 1], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2];
+    for (var j = 0; j < steps; j++) {
+      final t = j / steps;
+      final t2 = t * t, t3 = t2 * t;
+      final x = 0.5 *
+          ((2 * p1.dx) +
+              (-p0.dx + p2.dx) * t +
+              (2 * p0.dx - 5 * p1.dx + 4 * p2.dx - p3.dx) * t2 +
+              (-p0.dx + 3 * p1.dx - 3 * p2.dx + p3.dx) * t3);
+      final y = 0.5 *
+          ((2 * p1.dy) +
+              (-p0.dy + p2.dy) * t +
+              (2 * p0.dy - 5 * p1.dy + 4 * p2.dy - p3.dy) * t2 +
+              (-p0.dy + 3 * p1.dy - 3 * p2.dy + p3.dy) * t3);
+      out.add(Offset(x, y));
+    }
+  }
+  out.add(pts.last);
+  return out;
+}
+
