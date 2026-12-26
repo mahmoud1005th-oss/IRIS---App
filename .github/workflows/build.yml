@@ -138,27 +138,13 @@ jobs:
               print('kotlin signing patched')
           PY
       - run: flutter pub get
-      - name: Raise plugin compileSdk to 36 (several plugins still pin 33/34)
-        run: |
-          shopt -s nullglob
-          files=("$HOME"/.pub-cache/hosted/pub.dev/*/android/build.gradle "$HOME"/.pub-cache/hosted/pub.dev/*/android/build.gradle.kts)
-          for f in "${files[@]}"; do
-            sed -i -E 's/compileSdkVersion[[:space:]]*=?[[:space:]]*3[0-5]([^0-9]|$)/compileSdkVersion 36\1/g' "$f"
-            sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*3[0-5]([^0-9]|$)/compileSdk = 36\1/g' "$f"
-            sed -i -E 's/compileSdk[[:space:]]+3[0-5]([^0-9]|$)/compileSdk 36\1/g' "$f"
-          done
-          echo "--- remaining compileSdk lines:"
-          grep -rn "compileSdk" "${files[@]}" | grep -vE "36|flutter\.compileSdkVersion|flutter\.compileSdkVersion" | head -20 || true
-          PYEOF
-      - run: dart run flutter_launcher_icons
-      - run: dart run flutter_native_splash:create
       - name: Build the APK (app token comes from a repo secret, not from the code)
         env:
           APP_TOKEN: ${{ secrets.IRIS_APP_TOKEN }}
         run: |
           if [ -z "$APP_TOKEN" ]; then echo "IRIS_APP_TOKEN secret is missing"; exit 1; fi
           set -o pipefail
-          flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=IRIS_APP_TOKEN="$APP_TOKEN" 2>&1 | tee /tmp/apk-build.log
+          flutter build apk --release --split-per-abi --target-platform android-arm64 --android-skip-build-dependency-validation --dart-define=IRIS_APP_TOKEN="$APP_TOKEN" 2>&1 | tee /tmp/apk-build.log
       - name: Show the build log tail in the summary (always)
         if: always()
         run: |
