@@ -93,6 +93,14 @@ jobs:
         run: |
           python3 -m pip install --quiet pillow
           python3 tool/make_icons.py
+      - name: Download wake-word models (openWakeWord, Apache 2.0)
+        run: |
+          mkdir -p assets/wake
+          base='https://github.com/dscripka/openWakeWord/releases/download/v0.5.1'
+          for f in melspectrogram.tflite embedding_model.tflite hey_jarvis_v0.1.tflite; do
+            curl -fsSL -o "assets/wake/$f" "$base/$f"
+          done
+          ls -l assets/wake
       - name: Download fonts (Playfair Display Italic for headlines)
         run: |
           mkdir -p assets/fonts
@@ -229,3 +237,4 @@ jobs:
           V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk IRIS.apk
           gh release create "build-$N-test" IRIS.apk --title "IRIS $V test build" --notes "Test build of IRIS $V (live voice screen). Compiles and passes tests; never run on a phone yet. This is not the in-app update." --prerelease
+
