@@ -18,6 +18,7 @@ import '../../core/services/voice_service.dart';
 import '../../core/services/live_token.dart';
 import '../ui/iris_face_view.dart';
 import 'pcm_player.dart';
+import '../../l10n.dart';
 
 const _bg = Color(0xFF0B141C);
 const _card = Color(0xFF141F2A);
@@ -65,6 +66,23 @@ class _LivePageState extends State<LivePage> {
   bool _speechSeen = false;
   bool _closing = false;
   String? _lastClose;
+  /// لغة الجلسة بتيجي من لغة التطبيق اللي اختارها، مش ثابتة على المصري.
+  /// الرد نفسه بيتكيّف مع لغة اللي بيكلم (التعليمات في LiveConfig).
+  String _liveLang() {
+    switch (irisLang.value) {
+      case 'en':
+        return 'en-US';
+      case 'fr':
+        return 'fr-FR';
+      case 'es':
+        return 'es-ES';
+      case 'tr':
+        return 'tr-TR';
+      default:
+        return 'ar-EG';
+    }
+  }
+
   String? _voice;
   int _pcmCount = 0;
   DateTime _lastPcmAt = DateTime.now();
@@ -118,7 +136,7 @@ class _LivePageState extends State<LivePage> {
       if (!mounted) return;
       final s = LiveSession(
         token: token.name,
-        config: LiveConfig(voiceName: _voice),
+        config: LiveConfig(voiceName: _voice, languageCode: _liveLang()),
         resumeHandle: _resume,
         onGoAway: _recover,
         onInterrupted: () {
@@ -291,7 +309,7 @@ class _LivePageState extends State<LivePage> {
         final old = _session;
         final s = LiveSession(
           token: token.name,
-          config: LiveConfig(voiceName: _voice),
+          config: LiveConfig(voiceName: _voice, languageCode: _liveLang()),
           resumeHandle: resume,
           onGoAway: _recover,
           onInterrupted: () {
