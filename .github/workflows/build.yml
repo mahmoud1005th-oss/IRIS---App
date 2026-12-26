@@ -194,7 +194,7 @@ jobs:
           N=$(grep '^version:' pubspec.yaml | sed 's/.*+//' | tr -d ' \r')
           V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk IRIS.apk
-          gh release create "build-$N" IRIS.apk --title "IRIS $V" --notes "IRIS update $V" --latest
+          gh release create "build-$N" IRIS.apk --title "IRIS $V" --notes "IRIS update $V — إصلاح الأسعار: الأرقام بقت بتيجي بتاريخها من المصدر، ولو مفيش رقم بتاريخ النهارده التطبيق بيقول مش متأكد بدل ما يكتب سعر قديم. كمان التطبيق اتنقل لنسخة Flutter أحدث عشان محرك كلمة التنبيه، فلو حسيت أي حاجة في لايف اتغيرت قول لي." --latest
 
       - name: Publish universal test build
         if: ${{ inputs.universal }}
