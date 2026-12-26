@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
+import 'live_intent.dart';
 
 // ذكاء آيرس (الرد على الرسائل). نقطة التوصيل للـ Cloudflare Worker.
 // لما محمود ينشر الـ Worker: حط رابطه في kChatEndpoint وكلمة السر المشتركة في kAppToken.
