@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/services/wake_detector.dart';
 import '../../core/services/wake_word.dart';
 
 const Color _accent = Color(0xFF9DB9CE);
@@ -34,6 +36,10 @@ class _WakePageState extends State<WakePage> {
   WakeStats? _measureFrom;
   String? _report;
   int _hitsAtStart = 0;
+
+  // اختبار موديل الكلمة على تسجيل
+  bool _testing = false;
+  WakeTestResult? _test;
 
   @override
   void initState() {
@@ -164,6 +170,43 @@ class _WakePageState extends State<WakePage> {
     });
   }
 
+  /// بيشغّل تسجيل wav على نفس أنابيب الموديل (ميل ثم embedding ثم موديل الكلمة).
+  Future<void> _testWav() async {
+    setState(() {
+      _testing = true;
+      _test = null;
+    });
+    try {
+      final pick = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['wav'],
+      );
+      final path = pick?.files.single.path;
+      if (path == null) {
+        setState(() {
+          _testing = false;
+        });
+        return;
+      }
+      final bytes = await File(path).readAsBytes();
+      final det = WakeDetector();
+      await det.load();
+      final r = await det.scoreWav(bytes);
+      if (!mounted) return;
+      setState(() {
+        _test = r;
+        _testing = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _test = WakeTestResult(
+            maxScore: 0, windows: 0, shapes: '', error: '$e');
+        _testing = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final mins = _measureStart == null
@@ -241,6 +284,33 @@ class _WakePageState extends State<WakePage> {
               ),
               child: SelectableText(
                 _report!,
+                style: const TextStyle(
+                    color: Color(0xFFD6E2EA), fontSize: 12, height: 1.5),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          _card(title: 'اختبار الموديل على تسجيل', rows: [
+            'بتبعت ملف wav (16kHz mono) على نفس أنابيب الموديل وتقول اتلقطت ولا لأ.',
+            'ده اختبار للأنابيب، مش للكلمة نفسها: الكلمة بتتحدد بالموديل اللي في assets/wake/iris.tflite.',
+          ]),
+          const SizedBox(height: 8),
+          _btn(_testing ? 'بشتغل...' : 'جرّب ملف صوت', _testing ? null : _testWav),
+          if (_test != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF14181C),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: SelectableText(
+                _test!.error != null
+                    ? 'فشل: ${_test!.error}\n\n${_test!.shapes}'
+                    : 'النتيجة: ${_test!.detected ? "اتلقطت" : "متلقطتش"}'
+                        '\nأعلى score: ${_test!.maxScore.toStringAsFixed(3)}'
+                        '\nنوافذ: ${_test!.windows}'
+                        '\n\n${_test!.shapes}',
                 style: const TextStyle(
                     color: Color(0xFFD6E2EA), fontSize: 12, height: 1.5),
               ),
