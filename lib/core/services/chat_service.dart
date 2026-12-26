@@ -61,6 +61,39 @@ class ChatResult {
   bool get ok => text != null;
 }
 
+
+/// رد جاي من مسار البحث المباشر: بيحمل تاريخ المصدر نفسه، مش تاريخ من دماغ الموديل.
+class LiveAnswer {
+  final String text;
+  final List<ChatSource> sources;
+  const LiveAnswer(this.text, this.sources);
+}
+
+const _arMonthsFull = [
+  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
+];
+
+String _arDate(String? iso) {
+  if (iso == null || iso.length < 10) return '';
+  final d = DateTime.tryParse(iso);
+  if (d == null) return iso;
+  return '${d.day} ${_arMonthsFull[d.month - 1]} ${d.year}';
+}
+
+String _thousands(num v) {
+  final whole = v == v.roundToDouble();
+  final s = whole ? v.toStringAsFixed(0) : v.toString();
+  final parts = s.split('.');
+  final digits = parts[0];
+  final buf = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buf.write(',');
+    buf.write(digits[i]);
+  }
+  return parts.length > 1 ? '${buf.toString()}.${parts[1]}' : buf.toString();
+}
+
 abstract class ChatService {
   bool get connected;
   Future<ChatResult> reply(List<ChatTurn> history,
@@ -84,6 +117,56 @@ class HttpChatService implements ChatService {
   @override
   bool get connected => true;
 
+
+  /// مسار البحث المباشر: بيرجع السعر بتاع النهارده مع تاريخ المصدر،
+  /// أو رفض صريح بدل رقم قديم. بيرجع null لو الشبكة نفسها وقعت.
+  Future<LiveAnswer?> _livePrice(String q) async {
+    try {
+      final headers = {'Content-Type': 'application/json'};
+      if (kAppToken.isNotEmpty) headers['X-IRIS-Token'] = kAppToken;
+      final res = await http
+          .post(Uri.parse('$endpoint/live'),
+              headers: headers,
+              body: jsonEncode({'q': q, 'kind': 'price'}))
+          .timeout(const Duration(seconds: 25));
+      if (res.statusCode != 200) return null;
+      final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+      final src = j['source'];
+      final sources = <ChatSource>[];
+      if (src is Map && src['url'] is String) {
+        sources.add(ChatSource('${src['name'] ?? ''}', src['url'] as String));
+      }
+      if (j['ok'] != true) {
+        return LiveAnswer(
+            'مش لاقي سعر النهارده من مصدر موثوق، ومش هحط رقم من غير تاريخ. '
+            'جرّب تاني بعد شوية.',
+            sources);
+      }
+      final label = '${j['label'] ?? ''}'.trim();
+      final buy = j['buy'];
+      final sell = j['sell'];
+      final unit = '${j['unit'] ?? ''}'.trim();
+      final asOf = _arDate(j['as_of'] as String?);
+      final upd = '${j['source_updated'] ?? ''}'.trim();
+      final srcName = '${src is Map ? (src['name'] ?? '') : ''}'.trim();
+      final b = StringBuffer();
+      b.write(label.isEmpty ? 'السعر' : label);
+      b.write(': ');
+      final bits = <String>[];
+      if (buy is num) bits.add('شراء ${_thousands(buy)}');
+      if (sell is num) bits.add('بيع ${_thousands(sell)}');
+      b.write(bits.isEmpty ? '—' : bits.join(' · '));
+      if (unit.isNotEmpty) b.write(' $unit');
+      b.write('\n');
+      b.write('بتاريخ $asOf');
+      if (upd.isNotEmpty) b.write(' · آخر تحديث من المصدر $upd');
+      if (srcName.isNotEmpty) b.write(' · المصدر $srcName');
+      return LiveAnswer(b.toString(), sources);
+    } catch (_) {
+      return null;
+    }
+  }
+
   List<String> get _endpoints =>
       [endpoint, if (fallbackEndpoint.isNotEmpty) fallbackEndpoint];
 
@@ -92,6 +175,20 @@ class HttpChatService implements ChatService {
       {String mode = 'auto', String lang = 'ar', String? name}) async {
     // بنجرب العنوان الأساسي والاحتياطي بالتناوب، جولتين بفاصل قصير. النماذج المجانية
     // بتتزحم أحياناً، وبعض الشبكات بتحجب عنوان منهم ومش بتشل التاني.
+    // سؤال سعر أو عملة: بنسأل مسار البحث المباشر الأول، والرقم لازم ييجي بتاريخه.
+    if (history.isNotEmpty) {
+      String lastUser = '';
+      for (final t in history) {
+        if (t.role == 'user') lastUser = t.text;
+      }
+      final li = liveIntent(lastUser);
+      if (li != null && li.kind == LiveKind.price) {
+        final live = await _livePrice(lastUser);
+        if (live != null) {
+          return ChatResult.ok(live.text, sources: live.sources, searched: true, tier: 'live');
+        }
+      }
+    }
     String? lastErr;
     for (var round = 0; round < 2; round++) {
       if (round > 0) await Future.delayed(const Duration(seconds: 3));
