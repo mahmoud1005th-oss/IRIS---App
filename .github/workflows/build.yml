@@ -140,29 +140,15 @@ jobs:
       - run: flutter pub get
       - name: Raise plugin compileSdk to 36 (several plugins still pin 33/34)
         run: |
-          python3 - <<'PYEOF'
-          import glob, os, re
-          cache = os.path.expanduser('~/.pub-cache/hosted/pub.dev')
-          files = glob.glob(cache + '/*/android/build.gradle') + glob.glob(cache + '/*/android/build.gradle.kts')
-          pats = [
-              (re.compile(r'compileSdkVersion\s*=?\s*(\d+)'), 'compileSdkVersion {n}'),
-              (re.compile(r'compileSdk\s*=?\s*(\d+)'), 'compileSdk {n}'),
-          ]
-          changed = 0
-          for f in files:
-              s = open(f).read()
-              out = s
-              for pat, tpl in pats:
-                  def fix(m, tpl=tpl):
-                      n = int(m.group(1))
-                      return m.group(0) if n >= 36 else tpl.format(n=36)
-                  out = pat.sub(fix, out)
-              if out != s:
-                  open(f, 'w').write(out)
-                  changed += 1
-                  print('bumped', f)
-          print('plugin gradle files bumped:', changed)
-          PYEOF
+          shopt -s nullglob
+          files=("$HOME"/.pub-cache/hosted/pub.dev/*/android/build.gradle "$HOME"/.pub-cache/hosted/pub.dev/*/android/build.gradle.kts)
+          for f in "${files[@]}"; do
+            sed -i -E 's/compileSdkVersion[[:space:]]*=?[[:space:]]*3[0-5]([^0-9]|$)/compileSdkVersion 36\1/g' "$f"
+            sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*3[0-5]([^0-9]|$)/compileSdk = 36\1/g' "$f"
+            sed -i -E 's/compileSdk[[:space:]]+3[0-5]([^0-9]|$)/compileSdk 36\1/g' "$f"
+          done
+          echo "--- remaining compileSdk lines:"
+          grep -rn "compileSdk" "${files[@]}" | grep -vE "36|flutter\.compileSdkVersion|flutter\.compileSdkVersion" | head -20 || true
           PYEOF
       - run: dart run flutter_launcher_icons
       - run: dart run flutter_native_splash:create
