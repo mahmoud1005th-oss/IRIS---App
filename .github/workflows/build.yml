@@ -138,6 +138,17 @@ jobs:
               print('kotlin signing patched')
           PY
       - run: flutter pub get
+      - name: Raise plugin compileSdk to 36 before Gradle checks it
+        run: |
+          count=0
+          while IFS= read -r f; do
+            if grep -qE "compileSdk(Version)?[[:space:]]*=?[[:space:]]*3[0-5]" "$f"; then
+              sed -i -E "s/compileSdkVersion[[:space:]]*=?[[:space:]]*3[0-5]/compileSdkVersion 36/g; s/compileSdk[[:space:]]*=[[:space:]]*3[0-5]/compileSdk = 36/g; s/compileSdk[[:space:]]+3[0-5]/compileSdk 36/g" "$f"
+              echo "bumped: $f"
+              count=$((count+1))
+            fi
+          done < <(find "$HOME/.pub-cache/hosted/pub.dev" -maxdepth 3 \( -path "*/android/build.gradle" -o -path "*/android/build.gradle.kts" \))
+          echo "plugin gradle files bumped: $count"
       - name: Build the APK (app token comes from a repo secret, not from the code)
         env:
           APP_TOKEN: ${{ secrets.IRIS_APP_TOKEN }}
