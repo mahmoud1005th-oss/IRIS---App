@@ -40,6 +40,8 @@ void main() async {
   // كلمة التنبيه: المحرك بيدخل هنا، والكلمة بتفتح شاشة الكلام.
   WakeWord.engine = OpenWakeWordEngine();
   WakeWord.onWake = (_) {
+    // الكلمة ممكن تتلقط والتطبيق في الخلفية أو الشاشة مقفولة.
+    WakeWord.bringToFront();
     final nav = irisNavKey.currentState;
     if (nav == null) return;
     nav.push(MaterialPageRoute(builder: (_) => const LivePage()));
