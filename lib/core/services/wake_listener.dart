@@ -15,6 +15,9 @@ class WakeEngineStats {
   final int hits;
   final double avgMs;
   final double dutyPct;
+  final int chunks;
+  final int lastChunkAgeSec;
+  final int recRestarts;
 
   const WakeEngineStats({
     required this.cycles,
@@ -23,6 +26,9 @@ class WakeEngineStats {
     required this.hits,
     required this.avgMs,
     required this.dutyPct,
+    required this.chunks,
+    required this.lastChunkAgeSec,
+    required this.recRestarts,
   });
 
   static const empty = WakeEngineStats(
@@ -32,6 +38,9 @@ class WakeEngineStats {
     hits: 0,
     avgMs: 0,
     dutyPct: 0,
+    chunks: 0,
+    lastChunkAgeSec: -1,
+    recRestarts: 0,
   );
 
   String get line {
@@ -39,7 +48,9 @@ class WakeEngineStats {
     return 'فحوصات البوابة: $cycles، فتحت $gateOpens (${g.toStringAsFixed(1)}%)\n'
         'مرات تشغيل الموديل: $runs، متوسط ${avgMs.toStringAsFixed(0)} ms\n'
         'حمل المعالج: ${dutyPct.toStringAsFixed(2)}% من نواة واحدة\n'
-        'كلمات اتلقطت: $hits';
+        'كلمات اتلقطت: $hits\n'
+        'باكيتات الصوت: $chunks، آخر باكت قبل ${lastChunkAgeSec < 0 ? "-" : lastChunkAgeSec.toString() + "s"}\n'
+        'اعادات تشغيل المسجل: $recRestarts';
   }
 }
 
@@ -76,6 +87,10 @@ class OpenWakeWordEngine implements WakeEngine {
   String? lastError;
 
   int _cycles = 0;
+  int _chunks = 0;
+  int _lastChunkMs = 0;
+  int _recRestarts = 0;
+  bool _wantListening = false;
   int _gateOpens = 0;
   int _runs = 0;
   int _hits = 0;
@@ -128,6 +143,11 @@ class OpenWakeWordEngine implements WakeEngine {
       hits: _hits,
       avgMs: _runs == 0 ? 0 : (_detMicros / 1000.0) / _runs,
       dutyPct: duty,
+      chunks: _chunks,
+      lastChunkAgeSec: _lastChunkMs == 0
+          ? -1
+          : (DateTime.now().millisecondsSinceEpoch - _lastChunkMs) ~/ 1000,
+      recRestarts: _recRestarts,
     );
   }
 
@@ -150,16 +170,63 @@ class OpenWakeWordEngine implements WakeEngine {
       noiseSuppress: false,
     ));
     _rec = rec;
+    _wantListening = true;
     _listenStartMs = DateTime.now().millisecondsSinceEpoch;
     _sub = stream.listen(
       _onPcm,
-      onError: (Object e) => lastError = '$e',
+      onError: (Object e) {
+        lastError = '$e';
+        _restartRecorder();
+      },
+      onDone: _restartRecorder,
       cancelOnError: false,
     );
   }
 
+  /// لو النظام قطع التسجيل (مكالمة، تطبيق تاني خد المايك، او قفل الشاشة)
+  /// بنعيد تشغيله بدل ما الكشف يموت في الهدوء.
+  Future<void> _restartRecorder() async {
+    if (!_wantListening || _recRestarts > 20) return;
+    _recRestarts++;
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (!_wantListening) return;
+    try {
+      await _sub?.cancel();
+      _sub = null;
+      await _rec?.stop();
+    } catch (_) {}
+    try {
+      _rec?.dispose();
+    } catch (_) {}
+    final rec = AudioRecorder();
+    try {
+      if (!await rec.hasPermission()) return;
+      final stream = await rec.startStream(const RecordConfig(
+        encoder: AudioEncoder.pcm16bits,
+        sampleRate: sampleRate,
+        numChannels: 1,
+        autoGain: false,
+        echoCancel: false,
+        noiseSuppress: false,
+      ));
+      _rec = rec;
+      _sub = stream.listen(
+        _onPcm,
+        onError: (Object e) {
+          lastError = '$e';
+          _restartRecorder();
+        },
+        onDone: _restartRecorder,
+        cancelOnError: false,
+      );
+    } catch (e) {
+      lastError = '$e';
+    }
+  }
+
   @override
   Future<void> stop() async {
+    _wantListening = false;
     await _sub?.cancel();
     _sub = null;
     try {
@@ -173,6 +240,8 @@ class OpenWakeWordEngine implements WakeEngine {
   }
 
   void _onPcm(Uint8List bytes) {
+    _chunks++;
+    _lastChunkMs = DateTime.now().millisecondsSinceEpoch;
     final bd = ByteData.sublistView(bytes);
     final n = bytes.length ~/ 2;
     for (var i = 0; i < n; i++) {
