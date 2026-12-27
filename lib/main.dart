@@ -9,6 +9,12 @@ import 'features/ui/login_page.dart' show LoginPage;
 import 'features/ui/admin_ui.dart';
 import 'core/services/auth_service.dart';
 import 'core/database/database_helper.dart';
+import 'core/services/wake_word.dart';
+import 'core/services/wake_listener.dart';
+import 'features/live/live_page.dart';
+
+/// مفتاح الجذر، عشان كلمة التنبيه تفتح شاشة الكلام من أي مكان.
+final GlobalKey<NavigatorState> irisNavKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,6 +37,14 @@ void main() async {
     frequency: const Duration(hours: 12),
   );
 
+  // كلمة التنبيه: المحرك بيدخل هنا، والكلمة بتفتح شاشة الكلام.
+  WakeWord.engine = OpenWakeWordEngine();
+  WakeWord.onWake = (_) {
+    final nav = irisNavKey.currentState;
+    if (nav == null) return;
+    nav.push(MaterialPageRoute(builder: (_) => const LivePage()));
+  };
+
   runApp(const IrisApp());
 }
 
@@ -52,6 +66,7 @@ class IrisApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'I.R.I.S',
+      navigatorKey: irisNavKey,
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: Colors.black,
