@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/wake_detector.dart';
+import '../../core/services/wake_listener.dart';
 import '../../core/services/wake_word.dart';
 
 const Color _accent = Color(0xFF9DB9CE);
@@ -76,8 +77,22 @@ class _WakePageState extends State<WakePage> {
       _note = null;
     });
     try {
+      final eng = WakeWord.engine;
+      if (eng is OpenWakeWordEngine) {
+        eng.threshold = _threshold;
+        final ok = await eng.selfCheck(thr: _threshold);
+        if (!ok) {
+          if (!mounted) return;
+          setState(() {
+            _busy = false;
+            _note = 'الفحص الذاتي ما نجحش، فالكشف قافل:\n${eng.selfReport}';
+          });
+          await _refresh();
+          return;
+        }
+      }
       await WakeWord.start();
-      _note = 'السماع شغال. جرّب تقول «هاي آيريس» بصوت عادي.';
+      _note = 'الفحص نجح والسماع شغال. جرّب تقول «هاي آيريس» بصوت عادي.';
     } catch (e) {
       _note = '$e';
     }
@@ -188,6 +203,8 @@ class _WakePageState extends State<WakePage> {
     if (v == null || v <= 0 || v >= 1) return;
     final sp = await SharedPreferences.getInstance();
     await sp.setDouble('iris_wake_threshold', v);
+    final eng = WakeWord.engine;
+    if (eng is OpenWakeWordEngine) eng.threshold = v;
     if (!mounted) return;
     setState(() => _threshold = v);
   }
@@ -305,6 +322,8 @@ class _WakePageState extends State<WakePage> {
             title: 'الحالة',
             rows: [
               'المحرك: ${WakeWord.engine.name}',
+              if (WakeWord.engine is OpenWakeWordEngine)
+                (WakeWord.engine as OpenWakeWordEngine).stats.line,
               'الجهاز: ${_device.isEmpty ? '—' : _device}',
               'المساعد الافتراضي: ${_assistant ? 'IRIS' : 'مش IRIS'}',
               'السماع: ${_stats.running ? 'شغال' : 'واقف'}',
