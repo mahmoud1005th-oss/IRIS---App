@@ -37,14 +37,17 @@ class _WakePageState extends State<WakePage> {
   String? _report;
   int _hitsAtStart = 0;
 
-  // اختبار موديل الكلمة على تسجيل
+  // اختبار موديل الكلمة
   bool _testing = false;
   WakeTestResult? _test;
+  double _threshold = WakeDetector.defaultThreshold;
+  final TextEditingController _thr = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _refresh();
+    _loadThreshold();
     _tick = Timer.periodic(const Duration(seconds: 10), (_) => _refresh());
   }
 
@@ -170,7 +173,67 @@ class _WakePageState extends State<WakePage> {
     });
   }
 
-  /// بيشغّل تسجيل wav على نفس أنابيب الموديل (ميل ثم embedding ثم موديل الكلمة).
+  Future<void> _loadThreshold() async {
+    final sp = await SharedPreferences.getInstance();
+    final v = sp.getDouble('iris_wake_threshold') ?? WakeDetector.defaultThreshold;
+    if (!mounted) return;
+    setState(() {
+      _threshold = v;
+      _thr.text = v.toString();
+    });
+  }
+
+  Future<void> _saveThreshold(String raw) async {
+    final v = double.tryParse(raw.trim());
+    if (v == null || v <= 0 || v >= 1) return;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setDouble('iris_wake_threshold', v);
+    if (!mounted) return;
+    setState(() => _threshold = v);
+  }
+
+  String _fmt(double v) => v.toStringAsFixed(3);
+
+  /// بيشغّل الحزمة المرفقة (8 مقاطع) ويقارنها بالأرقام المعلنة للموديل.
+  Future<void> _runPack() async {
+    setState(() {
+      _testing = true;
+      _test = null;
+    });
+    try {
+      final det = WakeDetector();
+      final rows = await det.runTestPack();
+      final b = StringBuffer();
+      var pass = 0;
+      for (final r in rows) {
+        final ok = r.passes(_threshold);
+        if (ok) pass++;
+        b.writeln('${ok ? "✓" : "✗"} ${r.name}  '
+            'score ${_fmt(r.score)}  (المعلن ${_fmt(r.expected)})');
+      }
+      b.writeln('');
+      b.writeln('$pass من ${rows.length} صح على حد $_threshold');
+      b.writeln(det.shapes);
+      if (!mounted) return;
+      setState(() {
+        _test = WakeTestResult(
+          maxScore: rows.fold(0.0, (m, r) => r.score > m ? r.score : m),
+          windows: rows.length,
+          shapes: b.toString(),
+        );
+        _testing = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _test = WakeTestResult(
+            maxScore: 0, windows: 0, shapes: '', error: '$e');
+        _testing = false;
+      });
+    }
+  }
+
+  /// بيشغّل تسجيل wav من الملفات على نفس مسار الموديل.
   Future<void> _testWav() async {
     setState(() {
       _testing = true;
@@ -183,18 +246,34 @@ class _WakePageState extends State<WakePage> {
       );
       final path = pick?.files.single.path;
       if (path == null) {
-        setState(() {
-          _testing = false;
-        });
+        setState(() => _testing = false);
         return;
       }
       final bytes = await File(path).readAsBytes();
       final det = WakeDetector();
       await det.load();
-      final r = await det.scoreWav(bytes);
+      final pcm = det.pcmFromWav(bytes);
+      if (pcm == null) {
+        if (!mounted) return;
+        setState(() {
+          _test = WakeTestResult(
+              maxScore: 0,
+              windows: 0,
+              shapes: det.shapes,
+              error: 'الملف مش wav أحادي 16kHz 16-bit');
+          _testing = false;
+        });
+        return;
+      }
+      final score = await det.scorePcm(pcm);
       if (!mounted) return;
       setState(() {
-        _test = r;
+        _test = WakeTestResult(
+          maxScore: score,
+          windows: 1,
+          shapes: '${score >= _threshold ? "اتلقطت" : "متلقطتش"} '
+              '(الحد $_threshold)\n${det.shapes}',
+        );
         _testing = false;
       });
     } catch (e) {
@@ -290,9 +369,32 @@ class _WakePageState extends State<WakePage> {
             ),
           ],
           const SizedBox(height: 16),
-          _card(title: 'اختبار الموديل على تسجيل', rows: [
-            'بتبعت ملف wav (16kHz mono) على نفس أنابيب الموديل وتقول اتلقطت ولا لأ.',
-            'ده اختبار للأنابيب، مش للكلمة نفسها: الكلمة بتتحدد بالموديل اللي في assets/wake/iris.tflite.',
+          _card(title: 'اختبار الموديل', rows: [
+            'بيشغّل نفس المسار اللي بيشتغل في الجهاز: ميل ثم embedding ثم موديل الكلمة.',
+            'الحزمة 8 مقاطع: 3 فيها الكلمة و5 قريبة منها. المتوقع: الثلاثة يعدّوا الحد والخمسة لأ.',
+            'الحد الافتراضي 0.5، وتقدر تغيّره هنا من غير تحديث التطبيق.',
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _thr,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: const TextStyle(color: Color(0xFFD6E2EA), fontSize: 14),
+                decoration: const InputDecoration(
+                  labelText: 'الحد (threshold)',
+                  labelStyle: TextStyle(color: Color(0xFF7E8C99)),
+                  isDense: true,
+                ),
+                onSubmitted: _saveThreshold,
+                onChanged: (v) => _saveThreshold(v),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _btn(_testing ? 'بشتغل...' : 'اختبر الحزمة',
+                  _testing ? null : _runPack, filled: true),
+            ),
           ]),
           const SizedBox(height: 8),
           _btn(_testing ? 'بشتغل...' : 'جرّب ملف صوت', _testing ? null : _testWav),
@@ -306,11 +408,8 @@ class _WakePageState extends State<WakePage> {
               ),
               child: SelectableText(
                 _test!.error != null
-                    ? 'فشل: ${_test!.error}\n\n${_test!.shapes}'
-                    : 'النتيجة: ${_test!.detected ? "اتلقطت" : "متلقطتش"}'
-                        '\nأعلى score: ${_test!.maxScore.toStringAsFixed(3)}'
-                        '\nنوافذ: ${_test!.windows}'
-                        '\n\n${_test!.shapes}',
+                    ? 'فشل: ${_test!.error}'
+                    : _test!.shapes,
                 style: const TextStyle(
                     color: Color(0xFFD6E2EA), fontSize: 12, height: 1.5),
               ),
