@@ -53,7 +53,10 @@ class WakeDetector {
   static const int melWindow = 76;
   static const int embWindow = 16;
   static const int embStep = 4;
-  static const int minSamples = 40000; // 2.5 s
+
+  /// الموديل المتشحن (melspectrogram.tflite) مثبت على 40000 عينة = 2.5 ثانية،
+  /// وده مقصود: الشكل الديناميكي الأصلي مش بيعدي AllocateTensors على أندرويد.
+  static const int windowSamples = 40000;
 
   /// الأرقام المعلنة للموديل على نفس المقاطع، للمقارنة في الصفحة.
   static const Map<String, double> expected = {
@@ -108,16 +111,35 @@ class WakeDetector {
   Float32List _out(Interpreter it) => it.getOutputTensors().first.asFloat32View();
 
   /// بيحسب أعلى score لمقطع PCM16 أحادي 16kHz.
-  Future<double> scorePcm(Int16List pcm, {double? threshold}) async {
+  /// الموديل بياخد 2.5 ثانية بالظبط، فالمقطع الأطول بيتقسم نوافذ والنتيجة أعلى واحدة.
+  Future<double> scorePcm(Int16List pcm) async {
     await load();
-    final samples = pcm.length < minSamples
-        ? (Int16List(minSamples)..setRange(0, pcm.length, pcm))
-        : pcm;
-    final input = Float32List(samples.length);
-    for (var i = 0; i < samples.length; i++) {
-      input[i] = samples[i].toDouble();
+    if (pcm.length <= windowSamples) {
+      final buf = Int16List(windowSamples);
+      buf.setRange(0, pcm.length, pcm);
+      return _scoreWindow(buf);
     }
-    _feed(_mel!, input, [1, samples.length]);
+    const hop = 8000;
+    var best = 0.0;
+    var runs = 0;
+    for (var start = 0;
+        start + windowSamples <= pcm.length && runs < 40;
+        start += hop, runs++) {
+      final s = await _scoreWindow(
+          Int16List.sublistView(pcm, start, start + windowSamples));
+      if (s > best) best = s;
+    }
+    final tail =
+        await _scoreWindow(Int16List.sublistView(pcm, pcm.length - windowSamples));
+    return math.max(best, tail);
+  }
+
+  Future<double> _scoreWindow(Int16List win) async {
+    final input = Float32List(windowSamples);
+    for (var i = 0; i < windowSamples; i++) {
+      input[i] = win[i].toDouble();
+    }
+    _feed(_mel!, input, [1, windowSamples]);
     final melOut = _out(_mel!);
     final frames = melOut.length ~/ melBins;
     if (frames < melWindow) return 0;
@@ -128,24 +150,24 @@ class WakeDetector {
 
     final embs = <Float32List>[];
     for (var start = 0; start + melWindow <= frames; start += embStep) {
-      final win = Float32List(melWindow * melBins);
-      win.setRange(0, win.length, mel, start * melBins);
-      _feed(_emb!, win, [1, melWindow, melBins, 1]);
+      final mwin = Float32List(melWindow * melBins);
+      mwin.setRange(0, mwin.length, mel, start * melBins);
+      _feed(_emb!, mwin, [1, melWindow, melBins, 1]);
       final e = Float32List.fromList(_out(_emb!));
       if (e.length < 96) return 0;
-      embs.add(e.sublist(0, math.min(96, e.length)));
+      embs.add(e.sublist(0, 96));
     }
     if (embs.length < embWindow) return 0;
 
     var best = 0.0;
     for (var k = 0; k + embWindow <= embs.length; k++) {
-      final win = Float32List(embWindow * 96);
+      final cwin = Float32List(embWindow * 96);
       for (var r = 0; r < embWindow; r++) {
-        win.setRange(r * 96, r * 96 + 96, embs[k + r]);
+        cwin.setRange(r * 96, r * 96 + 96, embs[k + r]);
       }
-      _feed(_clf!, win, [1, embWindow, 96]);
+      _feed(_clf!, cwin, [1, embWindow, 96]);
       final s = _out(_clf!).first;
-      best = math.max(best, s);
+      if (s > best) best = s;
     }
     return best;
   }
