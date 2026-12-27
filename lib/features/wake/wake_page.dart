@@ -318,6 +318,52 @@ class _WakePageState extends State<WakePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _card(title: 'اختبار الموديل', rows: [
+            'بيشغّل نفس المسار اللي بيشتغل في الجهاز: ميل ثم embedding ثم موديل الكلمة.',
+            'الحزمة 8 مقاطع: 3 فيها الكلمة و5 قريبة منها. المتوقع: الثلاثة يعدّوا الحد والخمسة لأ.',
+            'الحد الافتراضي 0.5، وتقدر تغيّره هنا من غير تحديث التطبيق.',
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _thr,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: const TextStyle(color: Color(0xFFD6E2EA), fontSize: 14),
+                decoration: const InputDecoration(
+                  labelText: 'الحد (threshold)',
+                  labelStyle: TextStyle(color: Color(0xFF7E8C99)),
+                  isDense: true,
+                ),
+                onSubmitted: _saveThreshold,
+                onChanged: (v) => _saveThreshold(v),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _btn(_testing ? 'بشتغل...' : 'اختبر الحزمة',
+                  _testing ? null : _runPack, filled: true),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          _btn(_testing ? 'بشتغل...' : 'جرّب ملف صوت', _testing ? null : _testWav),
+          if (_test != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF14181C),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: SelectableText(
+                _test!.error != null
+                    ? 'فشل: ${_test!.error}'
+                    : _test!.shapes,
+                style: const TextStyle(
+                    color: Color(0xFFD6E2EA), fontSize: 12, height: 1.5),
+              ),
+            ),
+          ],
           _card(
             title: 'الحالة',
             rows: [
@@ -382,53 +428,6 @@ class _WakePageState extends State<WakePage> {
               ),
               child: SelectableText(
                 _report!,
-                style: const TextStyle(
-                    color: Color(0xFFD6E2EA), fontSize: 12, height: 1.5),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          _card(title: 'اختبار الموديل', rows: [
-            'بيشغّل نفس المسار اللي بيشتغل في الجهاز: ميل ثم embedding ثم موديل الكلمة.',
-            'الحزمة 8 مقاطع: 3 فيها الكلمة و5 قريبة منها. المتوقع: الثلاثة يعدّوا الحد والخمسة لأ.',
-            'الحد الافتراضي 0.5، وتقدر تغيّره هنا من غير تحديث التطبيق.',
-          ]),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: TextField(
-                controller: _thr,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: const TextStyle(color: Color(0xFFD6E2EA), fontSize: 14),
-                decoration: const InputDecoration(
-                  labelText: 'الحد (threshold)',
-                  labelStyle: TextStyle(color: Color(0xFF7E8C99)),
-                  isDense: true,
-                ),
-                onSubmitted: _saveThreshold,
-                onChanged: (v) => _saveThreshold(v),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _btn(_testing ? 'بشتغل...' : 'اختبر الحزمة',
-                  _testing ? null : _runPack, filled: true),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          _btn(_testing ? 'بشتغل...' : 'جرّب ملف صوت', _testing ? null : _testWav),
-          if (_test != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF14181C),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: SelectableText(
-                _test!.error != null
-                    ? 'فشل: ${_test!.error}'
-                    : _test!.shapes,
                 style: const TextStyle(
                     color: Color(0xFFD6E2EA), fontSize: 12, height: 1.5),
               ),
