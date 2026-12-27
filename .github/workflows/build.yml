@@ -151,6 +151,11 @@ jobs:
               print('kotlin signing patched')
           PY
       - run: flutter pub get
+      - name: Apply the IRIS launcher icon (flutter_launcher_icons)
+        run: |
+          dart run flutter_launcher_icons
+          ls -l android/app/src/main/res/mipmap-xxxhdpi || true
+          ls -l android/app/src/main/res/mipmap-anydpi-v26 || true
       - name: Raise plugin compileSdk to 36 before Gradle checks it
         run: |
           count=0
