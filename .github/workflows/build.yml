@@ -93,13 +93,9 @@ jobs:
         run: |
           python3 -m pip install --quiet pillow
           python3 tool/make_icons.py
-      - name: Download wake-word models (openWakeWord, Apache 2.0)
+      - name: Unpack the wake test pack
         run: |
-          mkdir -p assets/wake assets/wake/testpack
-          base='https://github.com/dscripka/openWakeWord/releases/download/v0.5.1'
-          for f in melspectrogram.tflite embedding_model.tflite; do
-            curl -fsSL -o "assets/wake/$f" "$base/$f"
-          done
+          mkdir -p assets/wake/testpack
           if [ -f tool/wake_testpack.zip ]; then unzip -oq tool/wake_testpack.zip -d assets/wake/testpack; fi
           ls -l assets/wake assets/wake/testpack
       - name: Download fonts (Playfair Display Italic for headlines)
