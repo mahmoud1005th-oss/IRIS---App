@@ -10,6 +10,8 @@ import android.os.Debug
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 
 /**
@@ -20,6 +22,55 @@ class MainActivity : FlutterFragmentActivity() {
 
     private val channelName = "iris/wake"
     private var roleResult: MethodChannel.Result? = null
+
+    /**
+     * المحرك بيعيش في الكاش ومش بيتمسح مع الشاشة، عشان الكشف يفضل شغال
+     * والموبايل مقفول أو التطبيق في الخلفية. الخدمة هي اللي بتخلّي العملية عايشة.
+     */
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        val cache = FlutterEngineCache.getInstance()
+        cache.get(ENGINE_ID)?.let { return it }
+        val engine = FlutterEngine(context.applicationContext)
+        engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
+        cache.put(ENGINE_ID, engine)
+        return engine
+    }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
+
+    /** بتجيب التطبيق قدام الشاشة لما الكلمة تتلقط، حتى لو الشاشة مقفولة. */
+    private fun bringToFront() {
+        try {
+            val i = Intent(this, MainActivity::class.java)
+            i.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            i.putExtra(EXTRA_WAKE, true)
+            startActivity(i)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun wakeWindowFlags(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_WAKE, false) != true) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        wakeWindowFlags(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        wakeWindowFlags(intent)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -39,6 +90,10 @@ class MainActivity : FlutterFragmentActivity() {
                     "deviceInfo" -> result.success(deviceInfo())
                     "assistantRole" -> result.success(isAssistant())
                     "requestAssistant" -> requestAssistant(result)
+                    "bringToFront" -> {
+                        bringToFront()
+                        result.success(true)
+                    }
                     "assistantSettings" -> {
                         openAssistantSettings()
                         result.success(true)
@@ -125,5 +180,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         private const val ROLE_CODE = 4402
+        private const val ENGINE_ID = "iris_engine"
+        private const val EXTRA_WAKE = "iris_wake"
     }
 }
