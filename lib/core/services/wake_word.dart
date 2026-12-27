@@ -94,6 +94,13 @@ class WakeWord {
     }
   }
 
+  /// بتجيب التطبيق قدام الشاشة لما الكلمة تتلقط من الخلفية.
+  static Future<void> bringToFront() async {
+    try {
+      await _ch.invokeMethod('bringToFront');
+    } catch (_) {}
+  }
+
   static Future<void> openAssistantSettings() async {
     try {
       await _ch.invokeMethod('assistantSettings');
