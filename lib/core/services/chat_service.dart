@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
 import 'live_intent.dart';
+import 'phone_control.dart';
 
 // ذكاء آيرس (الرد على الرسائل). نقطة التوصيل للـ Cloudflare Worker.
 // لما محمود ينشر الـ Worker: حط رابطه في kChatEndpoint وكلمة السر المشتركة في kAppToken.
@@ -181,6 +182,11 @@ class HttpChatService implements ChatService {
       String lastUser = '';
       for (final t in history) {
         if (t.role == 'user') lastUser = t.text;
+      }
+      // أمر تحكم في الموبايل: «افتح يوتيوب وابحث عن ...» بيتنفذ على الجهاز.
+      final phone = await PhoneControl.handle(lastUser);
+      if (phone.handled) {
+        return ChatResult.ok(phone.reply, sources: const [], searched: false, tier: 'device');
       }
       final li = liveIntent(lastUser);
       if (li != null && li.kind == LiveKind.price) {
