@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:http/http.dart' as http;
 
+import '../../core/services/phone_control.dart';
 import '../../core/services/chat_service.dart' show kAppToken, kChatEndpoint;
 import '../../core/services/live_intent.dart';
 import '../../core/services/emotion.dart';
@@ -151,6 +152,7 @@ class _LivePageState extends State<LivePage> {
       });
       _userSub = s.userText.listen((t) {
         setState(() => _userLine = t);
+        _maybePhone(t);
         if (kLiveChatBridge) _maybeSearch(t);
       });
       _irisSub = s.irisText.listen((t) => setState(() => _irisLine = t));
@@ -326,6 +328,7 @@ class _LivePageState extends State<LivePage> {
         _audioSub = s.audio.listen(_player.add);
         _userSub = s.userText.listen((t) {
         setState(() => _userLine = t);
+        _maybePhone(t);
         if (kLiveChatBridge) _maybeSearch(t);
       });
         _irisSub = s.irisText.listen((t) => setState(() => _irisLine = t));
@@ -359,6 +362,14 @@ class _LivePageState extends State<LivePage> {
     _searchDebounce = Timer(const Duration(milliseconds: 700), () {
       _runSearch(text);
     });
+  }
+
+  /// أوامر الموبايل: «افتح يوتيوب وابحث عن ...» بتتنفذ هنا بدل ما تروح للموديل.
+  Future<void> _maybePhone(String text) async {
+    final r = await PhoneControl.handle(text);
+    if (!r.handled || !mounted) return;
+    setState(() => _irisLine = r.reply);
+    _session?.sendText('قول للمستخدم بالحرف وبالمصري: ' + r.reply);
   }
 
   Future<void> _runSearch(String text) async {
