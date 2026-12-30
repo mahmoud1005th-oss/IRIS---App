@@ -8,6 +8,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Debug
 import android.provider.Settings
+import android.app.SearchManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
@@ -101,7 +102,107 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "iris/phone")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "openApp" -> openApp(
+                        call.argument<String>("label") ?: "",
+                        call.argument<String>("query") ?: "",
+                        result
+                    )
+                    else -> result.notImplemented()
+                }
+            }
     }
+
+    /** بيدوّر على التطبيق بالاسم ويفتحه، ولو فيه كلمة بحث بيدور جواها. */
+    private fun openApp(label: String, query: String, result: MethodChannel.Result) {
+        try {
+            val pm = packageManager
+            val apps = pm.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+            )
+            val aliases = mapOf(
+                "يوتيوب" to "youtube", "واتساب" to "whatsapp", "واتس" to "whatsapp",
+                "فيسبوك" to "facebook", "انستجرام" to "instagram", "انستا" to "instagram",
+                "تيك توك" to "tiktok", "تليجرام" to "telegram", "تلجرام" to "telegram",
+                "كروم" to "chrome", "جيميل" to "gmail", "خرائط" to "maps", "خرايط" to "maps",
+                "كاميرا" to "camera", "معرض" to "photos", "جاليري" to "gallery",
+                "اعدادات" to "settings", "تقويم" to "calendar", "سبوتيفاي" to "spotify",
+                "بلاي ستور" to "play store", "ستور" to "store", "يوتيوب جوجل" to "youtube"
+            )
+            var want = norm(label)
+            for ((k, v) in aliases) {
+                if (want == k || want.contains(k)) {
+                    want = v
+                    break
+                }
+            }
+            var bestPkg: String? = null
+            var bestLabel = ""
+            var bestScore = 0
+            for (info in apps) {
+                val l = info.loadLabel(pm).toString()
+                val n = norm(l)
+                val score = when {
+                    n == want -> 100
+                    n.startsWith(want) || want.startsWith(n) -> 80
+                    n.contains(want) -> 65
+                    want.contains(n) && n.length >= 3 -> 60
+                    else -> 0
+                }
+                if (score > bestScore) {
+                    bestScore = score
+                    bestPkg = info.activityInfo.packageName
+                    bestLabel = l
+                }
+            }
+            if (bestPkg == null || bestScore < 55) {
+                result.success("notfound")
+                return
+            }
+            if (query.isNotBlank()) {
+                val si = Intent(Intent.ACTION_SEARCH).setPackage(bestPkg)
+                    .putExtra(SearchManager.QUERY, query)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    startActivity(si)
+                    result.success("ok:" + bestLabel)
+                    return
+                } catch (_: Exception) {
+                }
+                val enc = java.net.URLEncoder.encode(query, "UTF-8")
+                val url = if (bestPkg.contains("youtube"))
+                    "https://www.youtube.com/results?search_query=" + enc
+                else
+                    "https://www.google.com/search?q=" + enc
+                val vi = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (bestPkg.contains("youtube")) vi.setPackage(bestPkg)
+                try {
+                    startActivity(vi)
+                    result.success("ok:" + bestLabel)
+                    return
+                } catch (_: Exception) {
+                }
+            }
+            val li = pm.getLaunchIntentForPackage(bestPkg)
+            if (li == null) {
+                result.success("notfound")
+                return
+            }
+            li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(li)
+            result.success("ok:" + bestLabel)
+        } catch (e: Exception) {
+            result.success("error:" + (e.message ?: "?"))
+        }
+    }
+
+    private fun norm(s: String): String = s.lowercase()
+        .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+        .replace("ة", "ه").replace("ى", "ي").replace("ـ", "")
+        .trim()
 
     /** sdk;model;manufacturer */
     private fun deviceInfo(): String =
