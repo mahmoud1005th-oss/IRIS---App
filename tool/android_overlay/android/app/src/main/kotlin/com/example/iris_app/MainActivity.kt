@@ -253,8 +253,8 @@ class MainActivity : FlutterFragmentActivity() {
     /** بيطلب من النظام إنه ما يقتلش IRIS في الخلفية. */
     private fun requestBatteryExemption() {
         try {
-            val pm = packageManager
-            if (pm.isIgnoringBatteryOptimizations(packageName)) return
+            val pw = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            if (pw?.isIgnoringBatteryOptimizations(packageName) == true) return
             val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
             i.data = android.net.Uri.parse("package:" + packageName)
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
