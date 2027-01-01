@@ -101,6 +101,12 @@ class WakeWord {
     } catch (_) {}
   }
 
+  static Future<void> batteryExemption() async {
+    try {
+      await _ch.invokeMethod('batteryExemption');
+    } catch (_) {}
+  }
+
   static Future<void> openAssistantSettings() async {
     try {
       await _ch.invokeMethod('assistantSettings');

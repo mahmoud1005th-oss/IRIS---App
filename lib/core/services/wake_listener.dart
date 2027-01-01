@@ -60,7 +60,7 @@ class OpenWakeWordEngine implements WakeEngine {
   static const int sampleRate = 16000;
   static const int ringLen = 40000; // 2.5 ثانية
   static const int evalHop = 1600; // 100 ms
-  static const int minGapMs = 150;
+  static const int minGapMs = 350;
   static const int hangoverMs = 600;
   static const double floorMin = 200;
 
@@ -242,15 +242,34 @@ class OpenWakeWordEngine implements WakeEngine {
   void _onPcm(Uint8List bytes) {
     _chunks++;
     _lastChunkMs = DateTime.now().millisecondsSinceEpoch;
-    final bd = ByteData.sublistView(bytes);
     final n = bytes.length ~/ 2;
-    for (var i = 0; i < n; i++) {
-      final v = bd.getInt16(i * 2, Endian.little);
-      _ring[_w] = v;
-      _w = (_w + 1) % ringLen;
-      if (_filled < ringLen) _filled++;
-      _chunk[_chunkFill++] = v;
-      _samples++;
+    if (n == 0) return;
+    // تحويل دفعة واحدة بدل قراءة عيّنة عيّنة: نفس النتيجة ووقت CPU أقل.
+    final Int16List src;
+    if (bytes.offsetInBytes.isEven) {
+      src = Int16List.view(bytes.buffer, bytes.offsetInBytes, n);
+    } else {
+      final bd = ByteData.sublistView(bytes);
+      final tmp = Int16List(n);
+      for (var k = 0; k < n; k++) {
+        tmp[k] = bd.getInt16(k * 2, Endian.little);
+      }
+      src = tmp;
+    }
+    var i = 0;
+    while (i < n) {
+      final take = math.min(evalHop - _chunkFill, n - i);
+      _chunk.setRange(_chunkFill, _chunkFill + take, src, i);
+      var w = _w;
+      for (var k = 0; k < take; k++) {
+        _ring[w] = src[i + k];
+        w = w + 1 == ringLen ? 0 : w + 1;
+      }
+      _w = w;
+      _filled = math.min(ringLen, _filled + take);
+      _samples += take;
+      _chunkFill += take;
+      i += take;
       if (_chunkFill == evalHop) {
         _chunkFill = 0;
         _evaluate();

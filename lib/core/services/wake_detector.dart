@@ -77,11 +77,43 @@ class WakeDetector {
 
   String get shapes => _shapes;
 
+  /// بيلف أي فشل باسم المرحلة، عشان الشاشة تقول فشل فين بالظبط.
+  Future<T> _stage<T>(String name, Future<T> Function() body) async {
+    try {
+      return await body();
+    } catch (e) {
+      throw 'فشل في $name: $e';
+    }
+  }
+
+  /// المسار اللي فتحنا بيه الموديلات: CPU بثرِيد واحد، ولا الاحتياطي.
+  static String openPath = '';
+
+  /// بيفتح موديل: الأول CPU بثرِيد واحد من غير NNAPI/GPU، ولو فشل يجرّب
+  /// المسار التلقائي بدل ما يرمي على طول.
+  Future<Interpreter> _open(String file) async {
+    try {
+      final opts = InterpreterOptions()..threads = 1;
+      final it = await Interpreter.fromAsset('${dir}$file', options: opts);
+      if (openPath.isEmpty) openPath = 'CPU · ثرِيد واحد · من غير NNAPI/GPU';
+      return it;
+    } catch (e) {
+      if (openPath.isEmpty) openPath = 'احتياطي (تلقائي)';
+      return Interpreter.fromAsset('${dir}$file');
+    }
+  }
+
   Future<void> load() async {
     if (_mel != null) return;
-    _mel = await Interpreter.fromAsset('${dir}melspectrogram.tflite');
-    _emb = await Interpreter.fromAsset('${dir}embedding_model.tflite');
-    _clf = await Interpreter.fromAsset('${dir}iris.tflite');
+    _mel = await _stage('تحميل موديل الميل', () => _open('melspectrogram.tflite'));
+    final melShape = _mel!.getInputTensors().first.shape;
+    if (melShape.length != 2 || melShape[1] != windowSamples) {
+      throw 'شكل مدخل الميل غلط: $melShape (المتوقع [1, $windowSamples])، '
+          'يعني ملف melspectrogram.tflite اللي في التطبيق مش المعدّل';
+    }
+    _emb = await _stage(
+        'تحميل موديل الـembedding', () => _open('embedding_model.tflite'));
+    _clf = await _stage('تحميل موديل الكلمة', () => _open('iris.tflite'));
     final sb = StringBuffer();
     void dump(String label, Interpreter m) {
       final ins = m.getInputTensors().map((t) => t.shape.toString()).join(' ');
@@ -139,7 +171,11 @@ class WakeDetector {
     for (var i = 0; i < windowSamples; i++) {
       input[i] = win[i].toDouble();
     }
-    _feed(_mel!, input, [1, windowSamples]);
+    try {
+      _feed(_mel!, input, [1, windowSamples]);
+    } catch (e) {
+      throw 'فشل في تشغيل الميل (شكل المدخل ${_mel!.getInputTensors().first.shape}): $e';
+    }
     final melOut = _out(_mel!);
     final frames = melOut.length ~/ melBins;
     if (frames < melWindow) return 0;
@@ -152,7 +188,11 @@ class WakeDetector {
     for (var start = 0; start + melWindow <= frames; start += embStep) {
       final mwin = Float32List(melWindow * melBins);
       mwin.setRange(0, mwin.length, mel, start * melBins);
-      _feed(_emb!, mwin, [1, melWindow, melBins, 1]);
+      try {
+        _feed(_emb!, mwin, [1, melWindow, melBins, 1]);
+      } catch (e) {
+        throw 'فشل في تشغيل الـembedding: $e';
+      }
       final e = Float32List.fromList(_out(_emb!));
       if (e.length < 96) return 0;
       embs.add(e.sublist(0, 96));
@@ -165,7 +205,11 @@ class WakeDetector {
       for (var r = 0; r < embWindow; r++) {
         cwin.setRange(r * 96, r * 96 + 96, embs[k + r]);
       }
-      _feed(_clf!, cwin, [1, embWindow, 96]);
+      try {
+        _feed(_clf!, cwin, [1, embWindow, 96]);
+      } catch (e) {
+        throw 'فشل في تشغيل موديل الكلمة: $e';
+      }
       final s = _out(_clf!).first;
       if (s > best) best = s;
     }
@@ -208,8 +252,15 @@ class WakeDetector {
     await load();
     final out = <WakeClipResult>[];
     for (final entry in expected.entries) {
-      final data = await rootBundle.load('$testPackDir${entry.key}');
-      final pcm = pcmFromWav(data.buffer.asUint8List());
+      final Uint8List data;
+      try {
+        data = (await rootBundle.load('$testPackDir${entry.key}'))
+            .buffer
+            .asUint8List();
+      } catch (e) {
+        throw 'فشل في قراءة ملفات الاختبار (${entry.key}): $e';
+      }
+      final pcm = pcmFromWav(data);
       final score = pcm == null ? -1.0 : await scorePcm(pcm);
       out.add(WakeClipResult(
         name: entry.key,
