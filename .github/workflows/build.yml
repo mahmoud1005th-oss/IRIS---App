@@ -84,7 +84,8 @@ jobs:
           sed -i '/<application/i\    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>' "$M"
           sed -i '/<application/i\    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>' "$M"
           sed -i '/<application/i\    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>' "$M"
-          sed -i '/<\/application>/i\        <service android:name=".WakeService" android:foregroundServiceType="microphone" android:exported="false" />' "$M"
+          sed -i '/<\/application>/i\        <service android:name=".WakeService" android:foregroundServiceType="microphone" android:exported="false" android:stopWithTask="false" />' "$M"
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>' "$M"
           grep -c 'uses-permission' "$M"
       - name: Wake word native code (service + activity bridge)
         run: |
@@ -94,14 +95,11 @@ jobs:
         run: |
           python3 -m pip install --quiet pillow
           python3 tool/make_icons.py
-      - name: Download wake-word models (openWakeWord, Apache 2.0)
+      - name: Unpack the wake test pack
         run: |
-          mkdir -p assets/wake
-          base='https://github.com/dscripka/openWakeWord/releases/download/v0.5.1'
-          for f in melspectrogram.tflite embedding_model.tflite hey_jarvis_v0.1.tflite; do
-            curl -fsSL -o "assets/wake/$f" "$base/$f"
-          done
-          ls -l assets/wake
+          mkdir -p assets/wake/testpack
+          if [ -f tool/wake_testpack.zip ]; then unzip -oq tool/wake_testpack.zip -d assets/wake/testpack; fi
+          ls -l assets/wake assets/wake/testpack
       - name: Download fonts (Playfair Display Italic for headlines)
         run: |
           mkdir -p assets/fonts
