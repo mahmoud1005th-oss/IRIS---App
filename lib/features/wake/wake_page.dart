@@ -368,6 +368,7 @@ class _WakePageState extends State<WakePage> {
             title: 'الحالة',
             rows: [
               'المحرك: ${WakeWord.engine.name}',
+              'فتح الموديل: ${WakeDetector.openPath.isEmpty ? '—' : WakeDetector.openPath}',
               if (WakeWord.engine is OpenWakeWordEngine)
                 (WakeWord.engine as OpenWakeWordEngine).stats.line,
               'الجهاز: ${_device.isEmpty ? '—' : _device}',
@@ -378,6 +379,34 @@ class _WakePageState extends State<WakePage> {
               'مرات تشغيل الخدمة: ${_stats.starts}',
             ],
           ),
+          if (!_assistant)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1B2830),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF2E9E8F)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('خلّي IRIS المساعد الافتراضي',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  const Text(
+                      'ده اللي بيخليها تفتح بمجرد ما تقول "هي آيريس" من أي شاشة. '
+                      'الخطوة دي اختيارية.',
+                      style: TextStyle(
+                          color: Color(0xFFB9C7D2), fontSize: 12.5, height: 1.5)),
+                  const SizedBox(height: 10),
+                  _btn('اختار IRIS مساعد افتراضي', _askRole, filled: true),
+                ],
+              ),
+            ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -391,6 +420,9 @@ class _WakePageState extends State<WakePage> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          _btn('امنع النظام من قتل IRIS في الخلفية',
+              () => WakeWord.batteryExemption()),
           const SizedBox(height: 8),
           Row(
             children: [
