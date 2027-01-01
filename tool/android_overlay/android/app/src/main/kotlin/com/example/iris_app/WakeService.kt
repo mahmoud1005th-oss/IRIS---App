@@ -52,6 +52,12 @@ class WakeService : Service() {
         return START_STICKY
     }
 
+    /** لو المستخدم شال التطبيق من قائمة التشغيل، الخدمة تفضل عايشة. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stamp(false)
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         running = false
         handler.removeCallbacks(beat)
@@ -102,7 +108,7 @@ class WakeService : Service() {
         const val KEY_BEAT = "beat"
         private const val CHANNEL = "iris_wake_listening"
         private const val NOTIF_ID = 4401
-        private const val BEAT_MS = 30_000L
+        private const val BEAT_MS = 60_000L
 
         @Volatile
         var running = false

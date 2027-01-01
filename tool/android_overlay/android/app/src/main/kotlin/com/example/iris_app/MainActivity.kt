@@ -95,6 +95,10 @@ class MainActivity : FlutterFragmentActivity() {
                         bringToFront()
                         result.success(true)
                     }
+                    "batteryExemption" -> {
+                        requestBatteryExemption()
+                        result.success(true)
+                    }
                     "assistantSettings" -> {
                         openAssistantSettings()
                         result.success(true)
@@ -243,6 +247,26 @@ class MainActivity : FlutterFragmentActivity() {
         if (requestCode == ROLE_CODE) {
             roleResult?.success(isAssistant())
             roleResult = null
+        }
+    }
+
+    /** بيطلب من النظام إنه ما يقتلش IRIS في الخلفية. */
+    private fun requestBatteryExemption() {
+        try {
+            val pm = packageManager
+            if (pm.isIgnoringBatteryOptimizations(packageName)) return
+            val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            i.data = android.net.Uri.parse("package:" + packageName)
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i)
+        } catch (_: Exception) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {
+            }
         }
     }
 
